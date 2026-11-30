@@ -216,7 +216,7 @@ try {
                             $openingDate = !empty($job['opening_date']) ? date('M d, Y', strtotime($job['opening_date'])) : 'N/A';
                             $closingDate = !empty($job['closing_date']) ? date('M d, Y', strtotime($job['closing_date'])) : 'Open Until Filled';
                             $createdAt = !empty($job['created_at']) ? date('M d, Y', strtotime($job['created_at'])) : 'N/A';
-                            $status = !empty($job['status']) ? ucfirst($job['status']) : 'Posted';
+                            
 
                             if (!empty($job['closing_date'])) {
                                 $closingTs = strtotime($job['closing_date']);
@@ -229,12 +229,12 @@ try {
                         <div class="job-card">
                             <div>
                                 <h3 class="job-title"><?= htmlspecialchars($title) ?></h3>
-                                <div class="company-name"><?= htmlspecialchars($companyName) ?> (Job #<?= $jobId ?> | Company #<?= $companyId ?>)</div>
+                                <div class="company-name"><?= htmlspecialchars($companyName) ?> </div>
 
                                 <div class="job-badges">
                                     <span class="badge badge-type">💼 <?= htmlspecialchars($jobType) ?></span>
                                     <span class="badge badge-duration">⏳ <?= htmlspecialchars($durationText) ?></span>
-                                    <span class="badge badge-status">📌 <?= htmlspecialchars($status) ?></span>
+                                    
                                 </div>
 
                                 <div class="job-details-list">
@@ -246,9 +246,6 @@ try {
 
                                 <p class="job-desc"><strong>Description:</strong> <?= htmlspecialchars($description) ?></p>
 
-                                <div class="job-meta-footer">
-                                    Created on: <?= htmlspecialchars($createdAt) ?>
-                                </div>
                             </div>
 
                             <div style="margin-top: 1rem;">
