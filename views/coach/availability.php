@@ -133,6 +133,15 @@
             border: 1px solid #e2e8f0;
             height: fit-content;
         }
+
+        /* Booked Slots Section */
+        .booked-slots-card {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin-top: 1.5rem;
+        }
     </style>
 </head>
 <body>
@@ -209,6 +218,40 @@
             $ts = strtotime($selected_date);
             $dayOfWeek = date('N', $ts); // 1 (Mon) to 7 (Sun)
             $weekStart = strtotime("-" . ($dayOfWeek - 1) . " days", $ts);
+
+            // Fallback query for $bookedSlots if not passed directly by controller
+            if (!isset($bookedSlots) && isset($this->db) && isset($user_id)) {
+                try {
+                    $bSql = "SELECT 
+                                ca.slot_id,
+                                ca.slot_date,
+                                ca.start_time,
+                                ca.end_time,
+                                ca.is_booked,
+                                ci.interaction_id,
+                                ci.session_date,
+                                ci.duration_minutes,
+                                ci.notes,
+                                ci.status,
+                                u.email AS client_email,
+                                u.phone_number AS client_phone
+                            FROM coach_availability ca
+                            LEFT JOIN coach_interaction ci 
+                                ON ci.coach_id = ca.user_id 
+                               AND ci.session_date = CONCAT(ca.slot_date, ' ', ca.start_time)
+                            LEFT JOIN job_seeker js 
+                                ON ci.job_seeker_id = js.job_seeker_id
+                            LEFT JOIN user u 
+                                ON js.user_id = u.user_id
+                            WHERE ca.user_id = ? AND ca.is_booked = 1
+                            ORDER BY ca.slot_date DESC, ca.start_time DESC";
+                    $bStmt = $this->db->prepare($bSql);
+                    $bStmt->execute([$user_id]);
+                    $bookedSlots = $bStmt->fetchAll(PDO::FETCH_ASSOC);
+                } catch (Exception $e) {
+                    $bookedSlots = [];
+                }
+            }
         ?>
 
         <!-- TEAMS CALENDAR LAYOUT WRAPPER -->
@@ -320,6 +363,62 @@
                             </div>
                         </div>
                     <?php } ?>
+                </div>
+
+                <!-- Booked Slots & Client Sessions -->
+                <div class="booked-slots-card" id="booked-slots">
+                    <h3 style="margin-bottom: 1rem; font-size: 1.1rem; color: #1e293b;">Booked Time Slots (Job Seeker Bookings)</h3>
+
+                    <?php if (!empty($bookedSlots)): ?>
+                        <div style="overflow-x: auto;">
+                            <table class="table" style="width: 100%; border-collapse: collapse;">
+                                <thead>
+                                    <tr style="border-bottom: 2px solid #e2e8f0; text-align: left; font-size: 0.85rem; color: #64748b;">
+                                        <th style="padding: 0.75rem;">Date</th>
+                                        <th style="padding: 0.75rem;">Time Slot</th>
+                                        <th style="padding: 0.75rem;">Job Seeker Email</th>
+                                        <th style="padding: 0.75rem;">Phone</th>
+                                        <th style="padding: 0.75rem;">Status</th>
+                                        <th style="padding: 0.75rem;">Session Notes</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <?php foreach ($bookedSlots as $booked): ?>
+                                        <tr style="border-bottom: 1px solid #f1f5f9;">
+                                            <td style="padding: 0.75rem; font-weight: 600; color: #1e293b;">
+                                                <?php echo htmlspecialchars($booked['slot_date']); ?>
+                                            </td>
+                                            <td style="padding: 0.75rem; font-size: 0.85rem; color: #334155;">
+                                                <?php echo htmlspecialchars(date('g:i A', strtotime($booked['start_time'])) . ' - ' . date('g:i A', strtotime($booked['end_time']))); ?>
+                                            </td>
+                                            <td style="padding: 0.75rem; font-size: 0.85rem;">
+                                                <?php echo htmlspecialchars($booked['client_email'] ?? 'Booked Job Seeker'); ?>
+                                            </td>
+                                            <td style="padding: 0.75rem; font-size: 0.85rem; color: #475569;">
+                                                <?php echo htmlspecialchars($booked['client_phone'] ?? '-'); ?>
+                                            </td>
+                                            <td style="padding: 0.75rem; font-size: 0.85rem;">
+                                                <?php 
+                                                    $bSt = strtolower($booked['status'] ?? 'scheduled');
+                                                    $bBadge = 'status-pending';
+                                                    if ($bSt === 'completed') $bBadge = 'status-approved';
+                                                    if ($bSt === 'cancelled') $bBadge = 'status-rejected';
+                                                ?>
+                                                <span class="status <?php echo $bBadge; ?>" style="font-size: 0.75rem; padding: 0.2rem 0.55rem; border-radius: 12px; font-weight: 600;">
+                                                    <?php echo htmlspecialchars(ucfirst($booked['status'] ?? 'scheduled')); ?>
+                                                </span>
+                                            </td>
+                                            <td style="padding: 0.75rem; font-size: 0.85rem; color: #64748b; max-width: 240px;">
+                                                <?php echo htmlspecialchars($booked['notes'] ?? 'None'); ?>
+                                            </td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                    <?php else: ?>
+                        <p style="color: #64748b; font-size: 0.9rem; margin: 0;">No time slots have been booked by job seekers yet.</p>
+                    <?php endif; ?>
                 </div>
 
             </div>

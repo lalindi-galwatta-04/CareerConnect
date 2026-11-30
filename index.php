@@ -32,8 +32,8 @@ if (!in_array($action, $publicActions, true)) {
 
 	// Read the current role and approval status
 	$stmt = $db->prepare("
-		SELECT user_id, user_type, approval_status, rejection_reason
-		FROM `User`
+		SELECT user_id, user_type, approval_status
+		FROM `user`
 		WHERE user_id = :user_id
 		LIMIT 1
 	");
@@ -64,7 +64,7 @@ if (!in_array($action, $publicActions, true)) {
 				$error = $status === 'rejected'
 					? "Your account registration has been rejected."
 					: "Your account has not been approved.";
-				$rejectionNotice = !empty($currentUser['rejection_reason']) ? $currentUser['rejection_reason'] : null;
+				$rejectionNotice = null;
 
 				require __DIR__ . '/views/auth/login.php';
 			}
@@ -99,6 +99,7 @@ if (!in_array($action, $publicActions, true)) {
 			'coach_dashboard',
 			'coach_profile',
 			'coach_availability',
+			'coach_reports',
 			'conduct_session',
 			'update_coach_session'
 		],
@@ -144,10 +145,6 @@ if (!in_array($action, $publicActions, true)) {
 
 switch ($action) {
 
-	case 'home':
-    require_once __DIR__ . '/views/main.php';
-    break;
-
 	// Auth Routes
 	case 'login':
 		$auth = new AuthController();
@@ -179,6 +176,11 @@ switch ($action) {
 	case 'coach_availability':
 		$coach = new CoachController();
 		$coach->manageAvailability();
+		break;
+
+	case 'coach_reports':
+		$coach = new CoachController();
+		$coach->reports();
 		break;
 
 	case 'conduct_session':
@@ -265,9 +267,9 @@ switch ($action) {
 		break;
 
 	case 'browse_courses':
-        $js = new JobSeekerController();
-        $js->browseCourses();
-        break;
+		$js = new JobSeekerController();
+		$js->browseCourses();
+		break;
 
 
 	// Training Provider Routes
@@ -313,59 +315,59 @@ switch ($action) {
 		break;
 
 
-	// Company / Employer Routes 
-    case 'company_dashboard': 
-        $company = new CompanyController(); 
-        $company->dashboard(); 
-        break; 
+	// Company / Employer Routes
+	case 'company_dashboard':
+		$company = new CompanyController();
+		$company->dashboard();
+		break;
 
-    case 'manage_jobs': 
-        $company = new CompanyController(); 
-        $company->manageJobs(); 
-        break; 
+	case 'manage_jobs':
+		$company = new CompanyController();
+		$company->manageJobs();
+		break;
 
-    case 'manage_job': 
-        $company = new CompanyController(); 
-        $company->manageJob(); 
-        break; 
+	case 'manage_job':
+		$company = new CompanyController();
+		$company->manageJob();
+		break;
 
-    case 'post_job': 
-        $company = new CompanyController(); 
-        $company->postJob(); 
-        break; 
+	case 'post_job':
+		$company = new CompanyController();
+		$company->postJob();
+		break;
 
-    case 'delete_job': 
-        $company = new CompanyController(); 
-        $company->deleteJob(); 
-        break; 
+	case 'delete_job':
+		$company = new CompanyController();
+		$company->deleteJob();
+		break;
 
-    case 'applicants': 
-        $company = new CompanyController(); 
-        $company->applicants(); 
-        break; 
+	case 'applicants':
+		$company = new CompanyController();
+		$company->applicants();
+		break;
 
-    case 'candidate_review': 
-        $company = new CompanyController(); 
-        $company->candidateReview(); 
-        break; 
+	case 'candidate_review':
+		$company = new CompanyController();
+		$company->candidateReview();
+		break;
 
-    case 'update_candidate_status': 
-        $company = new CompanyController(); 
-        $company->updateCandidateStatus(); 
-        break; 
+	case 'update_candidate_status':
+		$company = new CompanyController();
+		$company->updateCandidateStatus();
+		break;
 
-    case 'company_analytics': 
-        $company = new CompanyController(); 
-        $company->analytics(); 
-        break; 
+	case 'company_analytics':
+		$company = new CompanyController();
+		$company->analytics();
+		break;
 
-    case 'company_profile': 
-        $company = new CompanyController(); 
-        $company->profile(); 
-        break;
+	case 'company_profile':
+		$company = new CompanyController();
+		$company->profile();
+		break;
 
 	// Admin Routes
-		case 'admin_update_approval':
+	case 'admin_update_approval':
 		$admin = new AdminController();
 		$admin->updateApproval();
 		break;

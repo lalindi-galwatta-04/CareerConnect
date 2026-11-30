@@ -73,8 +73,13 @@ $totalPages = max(1, ceil($totalSessionsCount / $limit));
 $offset = ($page - 1) * $limit;
 $paginatedSessions = array_slice($sessions, $offset, $limit);
 
-if (empty($feedbacks)) {
-    $feedbacks = [
+// Normalize feedback list so real reviews from controller ($feedback or $feedbacks) take precedence
+if (empty($feedback) && !empty($feedbacks)) {
+    $feedback = $feedbacks;
+}
+
+if (empty($feedback)) {
+    $feedback = [
         [
             'first_name' => 'Nipuna',
             'last_name' => 'Silva',
@@ -391,8 +396,14 @@ if (empty($feedbacks)) {
                     <tbody>
                         <?php if (!empty($paginatedSessions)): ?>
                             <?php foreach ($paginatedSessions as $index => $session): ?>
+                                <?php
+                                    $clientName = trim(($session['first_name'] ?? '') . ' ' . ($session['last_name'] ?? ''));
+                                    if ($clientName === '') {
+                                        $clientName = $session['client_email'] ?? $session['email'] ?? 'Job Seeker';
+                                    }
+                                ?>
                                 <tr>
-                                    <td><strong><?php echo htmlspecialchars($session['first_name'] . ' ' . $session['last_name']); ?></strong></td>
+                                    <td><strong><?php echo htmlspecialchars($clientName); ?></strong></td>
                                     <td style="color: var(--text-muted);"><?php echo htmlspecialchars($session['session_date']); ?></td>
                                     <td><?php echo htmlspecialchars($session['duration_minutes']); ?> mins</td>
                                     <td style="text-align: right;">
@@ -481,34 +492,43 @@ if (empty($feedbacks)) {
             <?php endif; ?>
         </div>
 
-        <!-- Feedback & Ratings Display -->
-        <div class="card" id="reviews-feedback">
-            <div class="section-card" style="padding:0; border:none; margin-bottom: 1.5rem; background:transparent;">
-                <h2>Client Reviews & Feedback</h2>
-            </div>
-            
-            <?php if (!empty($feedbacks)): ?>
-                <div style="display: flex; flex-direction: column; gap: 1rem;">
-                    <?php foreach ($feedbacks as $review): ?>
-                        <div style="background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 10px; padding: 1.2rem;">
-                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; flex-wrap: wrap; gap: 0.5rem;">
-                                <strong><?php echo htmlspecialchars($review['first_name'] . ' ' . $review['last_name']); ?></strong>
-                                <span style="color: #fbbf24; font-size: 1.1rem; letter-spacing: 2px;">
-                                    <?php 
-                                        $rating = (int)$review['rating'];
-                                        echo str_repeat('★', $rating) . str_repeat('☆', 5 - $rating);
-                                    ?>
-                                </span>
+        <!-- Client Reviews & Feedback -->
+        <div class="card" id="reviews-feedback" style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 1.5rem; margin-top: 1.5rem;">
+            <h3 style="margin-bottom: 1rem; font-size: 1.1rem; color: #1e293b;">Client Reviews & Feedback</h3>
+
+            <?php if (!empty($feedback)): ?>
+                <div style="display: flex; flex-direction: column; gap: 0.85rem;">
+                    <?php foreach ($feedback as $rev): ?>
+                        <?php
+                            $stars = isset($rev['rating']) ? max(0, min(5, (int)$rev['rating'])) : 0;
+                            $comment = $rev['feedback'] ?? $rev['review'] ?? $rev['notes'] ?? '';
+                            $clientLabel = $rev['client_email'] ?? $rev['full_name'] ?? trim(($rev['first_name'] ?? '') . ' ' . ($rev['last_name'] ?? ''));
+                            if ($clientLabel === '') {
+                                $clientLabel = 'Job Seeker';
+                            }
+                            $revDate = !empty($rev['session_date']) ? date('M d, Y', strtotime($rev['session_date'])) : '';
+                        ?>
+                        <div style="border: 1px solid #e2e8f0; border-radius: 8px; padding: 1rem; background: #f8fafc;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem; flex-wrap: wrap; gap: 0.5rem;">
+                                <div>
+                                    <strong style="color: #0f172a; font-size: 0.92rem;"><?php echo htmlspecialchars($clientLabel); ?></strong>
+                                    <?php if ($revDate !== ''): ?>
+                                        <span style="color: #64748b; font-size: 0.8rem; margin-left: 0.4rem;">• <?php echo htmlspecialchars($revDate); ?></span>
+                                    <?php endif; ?>
+                                </div>
+                                <div style="color: #f59e0b; font-size: 0.95rem; font-weight: 700;">
+                                    <?php echo str_repeat('★', $stars) . str_repeat('☆', 5 - $stars); ?>
+                                    <span style="color: #475569; font-size: 0.8rem; margin-left: 0.25rem;">(<?php echo $stars; ?>/5)</span>
+                                </div>
                             </div>
-                            <p style="color: var(--text-muted); font-size: 0.95rem; margin-bottom: 0.5rem; line-height: 1.5;">
-                                <?php echo htmlspecialchars($review['notes'] ?? 'No written notes provided.'); ?>
+                            <p style="margin: 0; color: #334155; font-size: 0.88rem; line-height: 1.45;">
+                                <?php echo htmlspecialchars($comment !== '' ? $comment : 'No comment provided.'); ?>
                             </p>
-                            <small style="color: rgba(255, 255, 255, 0.4); font-size: 0.8rem;"><?php echo htmlspecialchars($review['session_date']); ?></small>
                         </div>
                     <?php endforeach; ?>
                 </div>
             <?php else: ?>
-                <p style="color: var(--text-muted); font-size: 0.95rem; padding: 1rem 0;">No client reviews or ratings received yet.</p>
+                <p style="color: #64748b; font-size: 0.9rem; margin: 0;">No client reviews or feedback submitted yet.</p>
             <?php endif; ?>
         </div>
     </div>
