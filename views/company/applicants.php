@@ -2,16 +2,16 @@
 $companyName = $company['company_name'] ?? 'Company Account';
 // Get applicant status class
 function applicantStatusClass($status) {
-	switch ($status) {
-		case 'Shortlisted':
-			return 'status-shortlisted';
-		case 'Interview Scheduled':
-			return 'status-interview';
-		case 'Rejected':
-			return 'status-rejected';
-		default:
-			return 'status-pending';
-	}
+    switch ($status) {
+        case 'shortlisted':
+            return 'status-shortlisted';
+        case 'rejected':
+            return 'status-rejected';
+        case 'reviewed':
+            return 'status-reviewed';
+        default:
+            return 'status-pending';
+    }
 }
 ?>
 <!DOCTYPE html>
@@ -144,7 +144,7 @@ function applicantStatusClass($status) {
 			background: #e6f4ea;
 			color: #137333;
 		}
-		.status-interview {
+		.status-reviewed {
 			background: #e8f0fe;
 			color: #174ea6;
 		}
@@ -334,23 +334,36 @@ require __DIR__ . '/partials/company_navbar.php';
 			</a>
 		</div>
 		<div class="applicant-summary">
-			<div class="applicant-summary-card">
-				<div class="applicant-summary-label">Total Applicants</div>
-				<div class="applicant-summary-value" id="totalApplicants">0</div>
-			</div>
-			<div class="applicant-summary-card">
-				<div class="applicant-summary-label">Pending Review</div>
-				<div class="applicant-summary-value" id="pendingApplicants">0</div>
-			</div>
-			<div class="applicant-summary-card">
-				<div class="applicant-summary-label">Shortlisted</div>
-				<div class="applicant-summary-value" id="shortlistedApplicants">0</div>
-			</div>
-			<div class="applicant-summary-card">
-				<div class="applicant-summary-label">Interview Scheduled</div>
-				<div class="applicant-summary-value" id="interviewApplicants">0</div>
-			</div>
-		</div>
+
+    <div class="applicant-summary-card">
+        <div class="applicant-summary-label">Total Applicants</div>
+        <div class="applicant-summary-value">
+            <?= $applicationMetrics['total_applications'] ?? 0 ?>
+        </div>
+    </div>
+
+    <div class="applicant-summary-card">
+        <div class="applicant-summary-label">Pending Review</div>
+        <div class="applicant-summary-value">
+            <?= $applicationMetrics['pending'] ?? 0 ?>
+        </div>
+    </div>
+
+    <div class="applicant-summary-card">
+        <div class="applicant-summary-label">Shortlisted</div>
+        <div class="applicant-summary-value">
+            <?= $applicationMetrics['shortlisted'] ?? 0 ?>
+        </div>
+    </div>
+
+    <div class="applicant-summary-card">
+        <div class="applicant-summary-label">Rejected</div>
+        <div class="applicant-summary-value">
+            <?= $applicationMetrics['rejected'] ?? 0 ?>
+        </div>
+    </div>
+
+</div>
 		<div
 			class="section-card"
 			style="margin-bottom:20px;"
@@ -375,7 +388,7 @@ require __DIR__ . '/partials/company_navbar.php';
 						<?php
 						$availableJobs = [];
 						foreach (($applicants ?? []) as $jobApplicant) {
-							$jobTitle = trim((string)($jobApplicant['job'] ?? ''));
+							$jobTitle = trim((string)($jobApplicant['job_title'] ?? ''));
 							if ($jobTitle !== '') $availableJobs[$jobTitle] = $jobTitle;
 						}
 					natcasesort($availableJobs);
@@ -390,22 +403,26 @@ require __DIR__ . '/partials/company_navbar.php';
 						Application Status
 					</label>
 					<select id="applicantStatusFilter">
-						<option value="">
-							All Statuses
-						</option>
-						<option value="Pending Review">
-							Pending Review
-						</option>
-						<option value="Shortlisted">
-							Shortlisted
-						</option>
-						<option value="Interview Scheduled">
-							Interview Scheduled
-						</option>
-						<option value="Rejected">
-							Rejected
-						</option>
-					</select>
+
+    <option value="">All Statuses</option>
+
+    <option value="pending">
+        Pending Review
+    </option>
+
+    <option value="reviewed">
+        Under Review
+    </option>
+
+    <option value="shortlisted">
+        Shortlisted
+    </option>
+
+    <option value="rejected">
+        Rejected
+    </option>
+
+</select>
 				</div>
 				<div class="form-group">
 					<label for="applicantSort">Sort By</label>
@@ -438,17 +455,24 @@ require __DIR__ . '/partials/company_navbar.php';
 					<?php if (!empty($applicants)): ?>
 						<?php foreach ($applicants as $applicant): ?>
 							<?php
-							$status =
-								$applicantStatuses[$applicant['key']]
-								?? 'Pending Review';
-							$statusClass =
-								applicantStatusClass($status);
+							$status = $applicant['status'] ?? 'pending';
+
+							$statusLabels = [
+								'pending' => 'Pending Review',
+								'reviewed' => 'Under Review',
+								'shortlisted' => 'Shortlisted',
+								'rejected' => 'Rejected'
+							];
+
+							$statusLabel = $statusLabels[$status] ?? 'Pending Review';
+
+							$statusClass = applicantStatusClass($status);
 							?>
 							<tr
 								class="applicant-row"
 								data-name="<?php echo htmlspecialchars($applicant['name'], ENT_QUOTES, 'UTF-8'); ?>"
 								data-email="<?php echo htmlspecialchars($applicant['email'], ENT_QUOTES, 'UTF-8'); ?>"
-								data-job="<?php echo htmlspecialchars($applicant['job'], ENT_QUOTES, 'UTF-8'); ?>"
+								data-job="<?php echo htmlspecialchars($applicant['job_title'], ENT_QUOTES, 'UTF-8'); ?>"
 								data-status="<?php echo htmlspecialchars($status); ?>"
 							>
 								<td data-label="Candidate">
@@ -460,22 +484,21 @@ require __DIR__ . '/partials/company_navbar.php';
 									</div>
 								</td>
 								<td data-label="Job Vacancy">
-									<?php echo htmlspecialchars($applicant['job']); ?>
+									<?php echo htmlspecialchars($applicant['job_title']); ?>
 								</td>
 								<td data-label="Applied Date">
-									<?php echo htmlspecialchars($applicant['applied_date']); ?>
+									<?php echo htmlspecialchars($applicant['applied_at']); ?>
 								</td>
 								<td data-label="Status">
 									<span
 										class="status-badge <?php echo htmlspecialchars($statusClass); ?>"
 									>
-										<?php echo htmlspecialchars($status); ?>
+										<?php echo htmlspecialchars($statusLabel); ?>
 									</span>
 								</td>
 								<td data-label="Action" style="text-align:right;">
 									<a
-										href="index.php?action=candidate_review&candidate=<?php echo urlencode($applicant['key']); ?>"
-										class="btn action-btn"
+										href="index.php?action=candidate_review&application_id=<?php echo urlencode($applicant['application_id']); ?>" class="btn action-btn"
 									>
 										Review Candidate
 									</a>
@@ -569,7 +592,6 @@ function filterApplicants() {
 	}
 	currentPage = 1;
 	displayApplicantPage();
-	updateApplicantSummary();
 }
 // Display applicant page
 function displayApplicantPage() {

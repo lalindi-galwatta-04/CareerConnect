@@ -1,117 +1,59 @@
 <?php
 $companyName = $company['company_name'] ?? 'Company Account';
-$candidates = [
-	'kasun' => [
-		'name' => 'Kasun Fernando',
-		'email' => 'kasun.f@example.com',
-		'phone' => '+94 77 123 4567',
-		'job' => 'Associate SE (React / Node)',
-		'applied_date' => 'Aug 10, 2026',
-		'education' => 'BSc in Information Systems',
-		'institution' => 'University of Colombo School of Computing',
-		'experience' => '1 Year',
-		'location' => 'Colombo',
-		'skills' => [
-			'JavaScript',
-			'React',
-			'Node.js',
-			'MySQL'
-		],
-		'summary' => 'Entry-level software developer with experience in web application development and modern JavaScript technologies.'
-	],
-	'nuwan' => [
-		'name' => 'Nuwan Jayasinghe',
-		'email' => 'nuwan.j@example.com',
-		'phone' => '+94 71 456 7890',
-		'job' => 'Associate SE (React / Node)',
-		'applied_date' => 'Aug 07, 2026',
-		'education' => 'BSc in Software Engineering',
-		'institution' => 'University of Westminster',
-		'experience' => '2 Years',
-		'location' => 'Gampaha',
-		'skills' => [
-			'React',
-			'JavaScript',
-			'Express.js',
-			'MongoDB'
-		],
-		'summary' => 'Software engineering graduate with practical experience developing responsive web applications and REST APIs.'
-	],
-	'kavindi' => [
-		'name' => 'Kavindi Perera',
-		'email' => 'kavindi.p@example.com',
-		'phone' => '+94 76 234 5678',
-		'job' => 'Senior HR Executive',
-		'applied_date' => 'Aug 09, 2026',
-		'education' => 'BSc in Human Resource Management',
-		'institution' => 'University of Sri Jayewardenepura',
-		'experience' => '4 Years',
-		'location' => 'Kandy',
-		'skills' => [
-			'Recruitment',
-			'Employee Relations',
-			'HR Operations',
-			'Performance Management'
-		],
-		'summary' => 'Human resources professional experienced in recruitment, employee relations and organizational HR operations.'
-	],
-	'sahan' => [
-		'name' => 'Sahan Wickramasinghe',
-		'email' => 'sahan.w@example.com',
-		'phone' => '+94 75 345 6789',
-		'job' => 'Senior HR Executive',
-		'applied_date' => 'Aug 02, 2026',
-		'education' => 'BSc in Business Management',
-		'institution' => 'University of Kelaniya',
-		'experience' => '3 Years',
-		'location' => 'Colombo',
-		'skills' => [
-			'Recruitment',
-			'Training',
-			'HR Administration',
-			'Communication'
-		],
-		'summary' => 'Business management graduate with experience supporting recruitment and employee development activities.'
-	],
-	'dilini' => [
-		'name' => 'Dilini Silva',
-		'email' => 'dilini.s@example.com',
-		'phone' => '+94 70 567 8901',
-		'job' => 'UI/UX Product Designer',
-		'applied_date' => 'Aug 06, 2026',
-		'education' => 'BSc in Information Technology',
-		'institution' => 'University of Moratuwa',
-		'experience' => '2 Years',
-		'location' => 'Colombo',
-		'skills' => [
-			'Figma',
-			'UI Design',
-			'UX Research',
-			'Prototyping'
-		],
-		'summary' => 'UI/UX designer focused on user-centered interfaces, wireframing, prototyping and digital product design.'
-	]
-];
-$candidateKey = $_GET['candidate'] ?? 'kasun';
-if (!isset($candidates[$candidateKey])) {
-	$candidateKey = 'kasun';
+
+// Candidate and application data are supplied by CompanyController
+$currentStatus = $candidate['status'] ?? 'pending';
+$application_id = $candidate['application_id'] ?? null;
+$statusMessage = $statusMessage ?? '';
+
+// Convert the database skills string into an array
+$skills = array_filter(
+    array_map(
+        'trim',
+        explode(',', $candidate['skills'] ?? '')
+    )
+);
+
+// Display-friendly status labels
+function candidateStatusLabel($status) {
+    switch ($status) {
+        case 'pending':
+            return 'Pending Review';
+
+        case 'reviewed':
+            return 'Under Review';
+
+        case 'shortlisted':
+            return 'Shortlisted';
+
+		case 'interview_scheduled':
+		    return 'Interview Scheduled';
+
+        case 'rejected':
+            return 'Rejected';
+
+        default:
+            return 'Unknown';
+    }
 }
-$candidate = $candidates[$candidateKey];
-$currentStatus = $applicantStatuses[$candidateKey] ?? 'Pending Review';
-$statusMessage = $_SESSION['candidate_status_message'] ?? '';
-unset($_SESSION['candidate_status_message']);
-// Get candidate status class
+
+// CSS class for the current status
 function candidateStatusClass($status) {
-	switch ($status) {
-		case 'Shortlisted':
-			return 'status-shortlisted';
-		case 'Interview Scheduled':
-			return 'status-interview';
-		case 'Rejected':
-			return 'status-rejected';
-		default:
-			return 'status-pending';
-	}
+    switch ($status) {
+        case 'shortlisted':
+            return 'status-shortlisted';
+
+        case 'reviewed':
+            return 'status-interview';
+		case 'interview_scheduled':
+    return 'status-interview';
+
+        case 'rejected':
+            return 'status-rejected';
+
+        default:
+            return 'status-pending';
+    }
 }
 ?>
 <!DOCTYPE html>
@@ -406,14 +348,14 @@ require __DIR__ . '/partials/company_navbar.php';
 							<?php
 							echo htmlspecialchars(
 								strtoupper(
-									substr($candidate['name'], 0, 1)
+									substr($candidate['candidate_name'] ?? 'C', 0, 1)
 								)
 							);
 							?>
 						</div>
 						<div>
 							<h2>
-								<?php echo htmlspecialchars($candidate['name']); ?>
+								<?php echo htmlspecialchars($candidate['candidate_name']); ?>
 							</h2>
 							<p>
 								<?php echo htmlspecialchars($candidate['email']); ?>
@@ -426,7 +368,7 @@ require __DIR__ . '/partials/company_navbar.php';
 								Applied Position
 							</span>
 							<div class="info-value">
-								<?php echo htmlspecialchars($candidate['job']); ?>
+								<?php echo htmlspecialchars($candidate['job_title'] ?? 'Not provided'); ?>
 							</div>
 						</div>
 						<div>
@@ -434,7 +376,11 @@ require __DIR__ . '/partials/company_navbar.php';
 								Applied Date
 							</span>
 							<div class="info-value">
-								<?php echo htmlspecialchars($candidate['applied_date']); ?>
+								<?php
+echo !empty($candidate['applied_at'])
+    ? htmlspecialchars(date('M d, Y', strtotime($candidate['applied_at'])))
+    : 'Not provided';
+?>
 							</div>
 						</div>
 						<div>
@@ -450,7 +396,7 @@ require __DIR__ . '/partials/company_navbar.php';
 								Phone Number
 							</span>
 							<div class="info-value">
-								<?php echo htmlspecialchars($candidate['phone']); ?>
+								<?php echo htmlspecialchars($candidate['phone_number'] ?? 'Not provided'); ?>
 							</div>
 						</div>
 						<div>
@@ -458,7 +404,13 @@ require __DIR__ . '/partials/company_navbar.php';
 								Location
 							</span>
 							<div class="info-value">
-								<?php echo htmlspecialchars($candidate['location']); ?>
+								<?php
+echo htmlspecialchars(
+    $candidate['location'] ?? 'Not provided',
+    ENT_QUOTES,
+    'UTF-8'
+);
+?>
 							</div>
 						</div>
 						<div>
@@ -466,7 +418,11 @@ require __DIR__ . '/partials/company_navbar.php';
 								Experience
 							</span>
 							<div class="info-value">
-								<?php echo htmlspecialchars($candidate['experience']); ?>
+								<?php
+	echo !empty($candidate['years_of_experience'])
+		? htmlspecialchars($candidate['years_of_experience']) . ' years'
+		: 'Not provided';
+	?>
 							</div>
 						</div>
 					</div>
@@ -474,57 +430,49 @@ require __DIR__ . '/partials/company_navbar.php';
 				<div class="section-card review-section">
 					<h2>Professional Summary</h2>
 					<p class="summary-text">
-						<?php echo htmlspecialchars($candidate['summary']); ?>
+						<?php
+echo htmlspecialchars(
+    $candidate['summary'] ?? 'No professional summary provided.',
+    ENT_QUOTES,
+    'UTF-8'
+);
+?>
 					</p>
 				</div>
 				<div class="section-card review-section">
-					<h2>Education</h2>
-					<div class="info-grid">
-						<div>
-							<span class="info-label">
-								Qualification
-							</span>
-							<div class="info-value">
-								<?php echo htmlspecialchars($candidate['education']); ?>
-							</div>
-						</div>
-						<div>
-							<span class="info-label">
-								Institution
-							</span>
-							<div class="info-value">
-								<?php echo htmlspecialchars($candidate['institution']); ?>
-							</div>
-						</div>
-					</div>
-				</div>
+    <h2>Education</h2>
+    <div class="info-grid">
+        <div>
+            <span class="info-label">Qualification</span>
+            <div class="info-value">
+                <?php echo htmlspecialchars($candidate['education_level'] ?? 'Not provided'); ?>
+            </div>
+        </div>
+    </div>
+</div>
 				<div class="section-card review-section">
-					<h2>Skills</h2>
-					<div class="skills-list">
-						<?php foreach ($candidate['skills'] as $skill): ?>
-							<span class="skill-tag">
-								<?php echo htmlspecialchars($skill); ?>
-							</span>
-						<?php endforeach; ?>
-					</div>
-				</div>
+    <h2>Skills</h2>
+    <div class="skills-list">
+        <?php if (!empty($skills)): ?>
+            <?php foreach ($skills as $skill): ?>
+                <span class="skill-tag">
+                    <?php echo htmlspecialchars($skill); ?>
+                </span>
+            <?php endforeach; ?>
+        <?php else: ?>
+            <span class="info-value">No skills provided</span>
+        <?php endif; ?>
+    </div>
+</div>
 				<div class="section-card review-section">
-					<h2>Resume / CV</h2>
-					<div class="cv-box">
-						<div class="cv-info">
-							<strong>
-								<?php echo htmlspecialchars($candidate['name']); ?> - CV.pdf
-							</strong>
-							<span>PDF Document</span>
-						</div>
-						<button
-							type="button"
-							class="btn btn-secondary"
-							onclick="viewDummyCV()"
-						>
-							View CV
-						</button>
-					</div>
+    <h2>Resume</h2>
+    <div class="cv-box">
+        <div class="cv-info">
+            <strong>CV not available</strong>
+            <span>No resume has been uploaded for this application.</span>
+        </div>
+    </div>
+</div>
 				</div>
 			</div>
 			<div>
@@ -537,7 +485,7 @@ require __DIR__ . '/partials/company_navbar.php';
 						<span
 							class="status-badge <?php echo htmlspecialchars(candidateStatusClass($currentStatus)); ?>"
 						>
-							<?php echo htmlspecialchars($currentStatus); ?>
+						<?php echo htmlspecialchars(candidateStatusLabel($currentStatus)); ?>
 						</span>
 					</div>
 					<form
@@ -545,12 +493,12 @@ require __DIR__ . '/partials/company_navbar.php';
 						action="index.php?action=update_candidate_status"
 						class="status-actions"
 					>
-						<input
-							type="hidden"
-							name="candidate"
-							value="<?php echo htmlspecialchars($candidateKey); ?>"
-						>
-						<div class="form-group">
+					<input
+    type="hidden"
+    name="application_id"
+    value="<?php echo htmlspecialchars($application_id); ?>"
+>	
+					<div class="form-group">
 							<label for="applicationStatus">
 								Update Status
 							</label>
@@ -559,30 +507,30 @@ require __DIR__ . '/partials/company_navbar.php';
 								name="status"
 								required
 							>
-								<option
-									value="Pending Review"
-									<?php echo $currentStatus === 'Pending Review' ? 'selected' : ''; ?>
-								>
-									Pending Review
-								</option>
-								<option
-									value="Shortlisted"
-									<?php echo $currentStatus === 'Shortlisted' ? 'selected' : ''; ?>
-								>
-									Shortlisted
-								</option>
-								<option
-									value="Interview Scheduled"
-									<?php echo $currentStatus === 'Interview Scheduled' ? 'selected' : ''; ?>
-								>
-									Interview Scheduled
-								</option>
-								<option
-									value="Rejected"
-									<?php echo $currentStatus === 'Rejected' ? 'selected' : ''; ?>
-								>
-									Rejected
-								</option>
+								<option value="pending"
+    <?php echo $currentStatus === 'pending' ? 'selected' : ''; ?>>
+    Pending Review
+</option>
+
+<option value="reviewed"
+    <?php echo $currentStatus === 'reviewed' ? 'selected' : ''; ?>>
+    Under Review
+</option>
+
+<option value="shortlisted"
+    <?php echo $currentStatus === 'shortlisted' ? 'selected' : ''; ?>>
+    Shortlisted
+</option>
+
+<option value="interview_scheduled"
+    <?php echo ($currentStatus === 'interview_scheduled') ? 'selected' : ''; ?>>
+    Schedule Interview
+</option>
+<option value="rejected"
+    <?php echo $currentStatus === 'rejected' ? 'selected' : ''; ?>>
+    Rejected
+</option>
+
 							</select>
 						</div>
 						<button
@@ -598,10 +546,7 @@ require __DIR__ . '/partials/company_navbar.php';
 	</div>
 </main>
 <script>
-// CV preview
-function viewDummyCV() {
-	alert('CV preview is for UI demonstration only.');
-}
+
 // Profile dropdown
 function toggleProfileDropdown() {
 	const dropdown = document.getElementById('profileDropdown');
