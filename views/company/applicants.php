@@ -404,25 +404,25 @@ require __DIR__ . '/partials/company_navbar.php';
 					</label>
 					<select id="applicantStatusFilter">
 
-    <option value="">All Statuses</option>
+						<option value="">All Statuses</option>
 
-    <option value="pending">
-        Pending Review
-    </option>
+						<option value="pending">
+							Pending Review
+						</option>
 
-    <option value="reviewed">
-        Under Review
-    </option>
+						<option value="reviewed">
+							Under Review
+						</option>
 
-    <option value="shortlisted">
-        Shortlisted
-    </option>
+						<option value="shortlisted">
+							Shortlisted
+						</option>
 
-    <option value="rejected">
-        Rejected
-    </option>
+						<option value="rejected">
+							Rejected
+						</option>
 
-</select>
+					</select>
 				</div>
 				<div class="form-group">
 					<label for="applicantSort">Sort By</label>
