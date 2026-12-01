@@ -11,80 +11,108 @@ class CompanyController {
 		$this->companyModel = new CompanyModel($db);
 	}
 
-	public function dashboard() {
-		$this->checkCompanySession();
+	
+public function dashboard() {
+    $this->checkCompanySession();
 
-		$user_id = $_SESSION['user_id'];
+    $user_id = $_SESSION['user_id'];
 
-		$company = $this->companyModel->getProfile($user_id);
-		$jobs = $this->companyModel->getJobsByCompany($user_id);
-		$metrics = $this->companyModel->getCompanyMetrics($user_id);
+    $company = $this->companyModel->getProfile($user_id);
 
-		$this->initializeDummyApplicantStatuses();
+    $jobs = $this->companyModel->getJobsByCompany($user_id);
 
-		$applicantStatuses = $_SESSION['dummy_applicant_statuses'];
-		$dummyApplicants = $this->getDummyApplicants();
+    $metrics = $this->companyModel->getCompanyMetrics($user_id);
 
-		$totalApplications = count($dummyApplicants);
+    // Actual application totals
+    $applicationMetrics =
+        $this->companyModel->getApplicationMetrics($user_id);
 
-		$pendingApplications = 0;
-		$shortlistedApplications = 0;
-		$interviewApplications = 0;
-		$rejectedApplications = 0;
+    $totalApplications =
+        (int)($applicationMetrics['total_applications'] ?? 0);
 
-		foreach ($applicantStatuses as $status) {
-			switch ($status) {
-				case 'Pending Review':
-					$pendingApplications++;
-					break;
+    // Job metrics
+    $activeJobs = (int)($metrics['active_jobs'] ?? 0);
+    $postedJobs = (int)($metrics['posted_jobs'] ?? 0);
+    $draftedJobs = (int)($metrics['drafted_jobs'] ?? 0);
 
-				case 'Shortlisted':
-					$shortlistedApplications++;
-					break;
+    // Application trends - last six months
+	$trendRows =
+    $this->companyModel->getApplicationTrends($user_id);
 
-				case 'Interview Scheduled':
-					$interviewApplications++;
-					break;
+    $applicationTrendLabels = [];
+    $applicationTrendData = [];
 
-				case 'Rejected':
-					$rejectedApplications++;
-					break;
-			}
-		}
+    $monthCursor = new DateTime('first day of -5 months');
+    $monthCursor->setTime(0, 0);
 
-		$today = date('Y-m-d');
+    $trendLookup = [];
 
-		$activeJobs = 0;
-		$postedJobs = 0;
-		$draftedJobs = 0;
-		$upcomingJobs = 0;
-		$closedJobs = 0;
+    foreach ($trendRows as $row) {
+        $key = $row['application_year'] . '-' .
+               str_pad($row['application_month'], 2, '0', STR_PAD_LEFT);
 
-		foreach ($jobs as $job) {
-			$status = strtolower($job['status'] ?? 'draft');
-			$openingDate = $job['opening_date'] ?? '';
-			$closingDate = $job['closing_date'] ?? '';
+        $trendLookup[$key] = (int)$row['total'];
+    }
 
-			if ($status === 'draft') {
-				$draftedJobs++;
-				continue;
-			}
+    for ($i = 0; $i < 6; $i++) {
+        $key = $monthCursor->format('Y-m');
 
-			if ($status === 'posted') {
-				$postedJobs++;
+        $applicationTrendLabels[] = $monthCursor->format('M');
+        $applicationTrendData[] = $trendLookup[$key] ?? 0;
 
-				if ($openingDate !== '' && $openingDate > $today) {
-					$upcomingJobs++;
-				} elseif ($closingDate !== '' && $closingDate < $today) {
-					$closedJobs++;
-				} else {
-					$activeJobs++;
-				}
-			}
-		}
+        $monthCursor->modify('+1 month');
+    }
 
-		require __DIR__ . '/../views/company/dashboard.php';
-	}
+    // Application status chart
+    $statusRows =
+    $this->companyModel->getApplicationStatusCounts($user_id);
+
+    $statusLookup = [
+        'pending' => 0,
+        'reviewed' => 0,
+        'shortlisted' => 0,
+		'interview_scheduled' => 0,
+        'rejected' => 0
+    ];
+
+    foreach ($statusRows as $row) {
+        $status = strtolower($row['status']);
+
+        if (array_key_exists($status, $statusLookup)) {
+            $statusLookup[$status] = (int)$row['total'];
+        }
+    }
+
+    $applicationStatusData = [
+        $statusLookup['pending'],
+        $statusLookup['reviewed'],
+		$statusLookup['interview_scheduled'],
+        $statusLookup['shortlisted'],
+        $statusLookup['rejected']
+    ];
+
+	echo '<pre>';
+print_r($statusRows);
+print_r($applicationStatusData);
+echo '</pre>';
+exit;
+
+    // Applications by job - top five vacancies
+    $jobApplicationRows =
+        $this->companyModel->getApplicationsByJob($user_id);
+
+    $applicationsByJobLabels = [];
+    $applicationsByJobData = [];
+
+    foreach ($jobApplicationRows as $row) {
+        $applicationsByJobLabels[] = $row['title'];
+        $applicationsByJobData[] =
+            (int)$row['total_applications'];
+    }
+
+    require __DIR__ . '/../views/company/dashboard.php';
+}
+
 
 	public function profile() {
 		$this->checkCompanySession();
@@ -359,6 +387,7 @@ class CompanyController {
 		exit;
 	}
 
+	
 	public function applicants() {
 		$this->checkCompanySession();
 
@@ -366,195 +395,217 @@ class CompanyController {
 
 		$company = $this->companyModel->getProfile($user_id);
 
-		$this->initializeDummyApplicantStatuses();
+		// Retrieve actual applicants belonging to this company
+		$applicants = $this->companyModel->getApplicationsByCompany($user_id);
 
-		$applicantStatuses =
-			$_SESSION['dummy_applicant_statuses'];
-
-		$applicants = $this->getDummyApplicants();
+		// Retrieve application summary metrics
+		$applicationMetrics = $this->companyModel->getApplicationMetrics($user_id);
 
 		require __DIR__ . '/../views/company/applicants.php';
 	}
 
-	public function candidateReview() {
-		$this->checkCompanySession();
 
-		$user_id = $_SESSION['user_id'];
+	
+public function candidateReview() {
+    $this->checkCompanySession();
 
-		$company = $this->companyModel->getProfile($user_id);
+    $user_id = $_SESSION['user_id'];
 
-		$this->initializeDummyApplicantStatuses();
+    $company = $this->companyModel->getProfile($user_id);
 
-		$applicantStatuses =
-			$_SESSION['dummy_applicant_statuses'];
+    // Get the selected application ID
+    $application_id = filter_input(INPUT_GET, 'application_id', FILTER_VALIDATE_INT);
 
-		require __DIR__ . '/../views/company/candidate_review.php';
-	}
+    if (!$application_id) {
+        header("Location: index.php?action=applicants");
+        exit;
+    }
 
-	public function updateCandidateStatus() {
-		$this->checkCompanySession();
+    // Retrieve candidate details belonging to this company
+		$candidate = $this->companyModel->getApplicationDetails(
+			$application_id,
+			$user_id
+		);
 
-		if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+		// Redirect if the application does not exist or belongs to another company
+		if (!$candidate) {
 			header("Location: index.php?action=applicants");
 			exit;
 		}
 
-		$this->initializeDummyApplicantStatuses();
+		// Get the actual database status
+		$currentStatus = $candidate['status'];
 
-		$candidate = trim($_POST['candidate'] ?? '');
-		$status = trim($_POST['status'] ?? '');
+		$statusMessage = $_SESSION['candidate_status_message'] ?? '';
+		unset($_SESSION['candidate_status_message']);
 
-		$validCandidates = [
-			'kasun',
-			'nuwan',
-			'kavindi',
-			'sahan',
-			'dilini'
-		];
-
-		$validStatuses = [
-			'Pending Review',
-			'Shortlisted',
-			'Interview Scheduled',
-			'Rejected'
-		];
-
-		if (
-			in_array($candidate, $validCandidates, true) &&
-			in_array($status, $validStatuses, true)
-		) {
-			$_SESSION['dummy_applicant_statuses'][$candidate] =
-				$status;
-
-			$_SESSION['candidate_status_message'] =
-				'Application status updated successfully.';
-		}
-
-		header(
-			"Location: index.php?action=candidate_review&candidate=" .
-			urlencode($candidate)
-		);
-
-		exit;
+		require __DIR__ . '/../views/company/candidate_review.php';
 	}
 
-	public function analytics() {
-		$this->checkCompanySession();
 
-		$user_id = $_SESSION['user_id'];
+	
+public function updateCandidateStatus() {
+    $this->checkCompanySession();
 
-		$company = $this->companyModel->getProfile($user_id);
-		$jobs = $this->companyModel->getJobsByCompany($user_id);
-		$metrics = $this->companyModel->getCompanyMetrics($user_id);
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        header("Location: index.php?action=applicants");
+        exit;
+    }
 
-		$this->initializeDummyApplicantStatuses();
+    $user_id = $_SESSION['user_id'];
 
-		$applicantStatuses =
-			$_SESSION['dummy_applicant_statuses'];
+    $application_id = filter_input(
+        INPUT_POST,
+        'application_id',
+        FILTER_VALIDATE_INT
+    );
 
-		$dummyApplicants = $this->getDummyApplicants();
+    $status = trim($_POST['status'] ?? '');
 
-		$totalApplicants = count($dummyApplicants);
+    $validStatuses = [
+        'pending',
+        'reviewed',
+        'shortlisted',
+		'interview_scheduled',
+        'rejected'
+    ];
 
-		$pendingApplications = 0;
-		$shortlistedApplications = 0;
-		$interviewApplications = 0;
-		$rejectedApplications = 0;
+    if (
+        !$application_id ||
+        !in_array($status, $validStatuses, true)
+    ) {
+        $_SESSION['candidate_status_message'] =
+            'Invalid application or status selected.';
 
-		foreach ($applicantStatuses as $status) {
-			switch ($status) {
-				case 'Pending Review':
-					$pendingApplications++;
-					break;
+        header("Location: index.php?action=applicants");
+        exit;
+    }
 
-				case 'Shortlisted':
-					$shortlistedApplications++;
-					break;
+    // Verify that the application belongs to this company
+    $candidate = $this->companyModel->getApplicationDetails(
+        $application_id,
+        $user_id
+    );
 
-				case 'Interview Scheduled':
-					$interviewApplications++;
-					break;
+    if (!$candidate) {
+        header("Location: index.php?action=applicants");
+        exit;
+    }
 
-				case 'Rejected':
-					$rejectedApplications++;
-					break;
-			}
-		}
+    // Update the actual database record
+    $updated = $this->companyModel->updateApplicationStatus(
+        $application_id,
+        $user_id,
+        $status
+    );
 
-		$today = date('Y-m-d');
+    if ($updated) {
+        $_SESSION['candidate_status_message'] =
+            'Application status updated successfully.';
+    } else {
+        $_SESSION['candidate_status_message'] =
+            'Unable to update application status.';
+    }
 
-		$activeCount = 0;
-		$upcomingCount = 0;
-		$draftCount = 0;
-		$closedCount = 0;
+    header(
+        "Location: index.php?action=candidate_review&application_id=" .
+        urlencode($application_id)
+    );
 
-		foreach ($jobs as &$job) {
-			$status =
-				strtolower($job['status'] ?? 'draft');
+    exit;
+}
 
-			$openingDate =
-				$job['opening_date'] ?? '';
 
-			$closingDate =
-				$job['closing_date'] ?? '';
+public function analytics() {
+    $this->checkCompanySession();
 
-			if ($status === 'draft') {
-				$displayStatus = 'Draft';
-				$draftCount++;
-			} elseif (
-				$openingDate !== '' &&
-				$openingDate > $today
-			) {
-				$displayStatus = 'Upcoming';
-				$upcomingCount++;
-			} elseif (
-				$closingDate !== '' &&
-				$closingDate < $today
-			) {
-				$displayStatus = 'Closed';
-				$closedCount++;
-			} else {
-				$displayStatus = 'Active';
-				$activeCount++;
-			}
+    $user_id = $_SESSION['user_id'];
 
-			$job['display_status'] = $displayStatus;
-			$job['applicant_count'] = 0;
-		}
+    // Company information
+    $company = $this->companyModel->getProfile($user_id);
 
-		unset($job);
+    // Retrieve actual vacancies and application counts
+    $jobs = $this->companyModel->getJobsByCompany($user_id);
 
-		foreach ($dummyApplicants as $applicant) {
-			foreach ($jobs as &$job) {
-				if (
-					strtolower(
-						trim($job['title'] ?? '')
-					) ===
-					strtolower(
-						trim($applicant['job'])
-					)
-				) {
-					$job['applicant_count']++;
-					break;
-				}
-			}
+    // Retrieve actual application metrics
+    $applicationMetrics =
+        $this->companyModel->getApplicationMetrics($user_id);
 
-			unset($job);
-		}
+	$totalApplicants = (int)(
+    $applicationMetrics['total_applications'] ?? 0
+);
 
-		$maxApplicants = 0;
+$pendingApplications = (int)(
+    $applicationMetrics['pending'] ?? 0
+);
 
-		foreach ($jobs as $job) {
-			$applicantCount =
-				(int)($job['applicant_count'] ?? 0);
+$shortlistedApplications = (int)(
+    $applicationMetrics['shortlisted'] ?? 0
+);
 
-			if ($applicantCount > $maxApplicants) {
-				$maxApplicants = $applicantCount;
-			}
-		}
+$rejectedApplications = (int)(
+    $applicationMetrics['rejected'] ?? 0
+);
 
-		require __DIR__ . '/../views/company/analytics.php';
-	}
+$interviewScheduledApplications = (int)(
+    $applicationMetrics['interview_scheduled'] ?? 0
+);
+
+$reviewedApplications = (int)(
+    $applicationMetrics['reviewed'] ?? 0
+);
+
+    // Vacancy status metrics
+    $today = date('Y-m-d');
+
+    $activeCount = 0;
+    $upcomingCount = 0;
+    $draftCount = 0;
+    $closedCount = 0;
+
+    $maxApplicants = 0;
+
+    foreach ($jobs as &$job) {
+
+        $status = strtolower($job['status'] ?? 'draft');
+
+        $openingDate = $job['opening_date'] ?? '';
+        $closingDate = $job['closing_date'] ?? '';
+
+        if ($status === 'draft') {
+            $displayStatus = 'Draft';
+            $draftCount++;
+
+        } elseif ($openingDate !== '' && $openingDate > $today) {
+            $displayStatus = 'Upcoming';
+            $upcomingCount++;
+
+        } elseif ($closingDate !== '' && $closingDate < $today) {
+            $displayStatus = 'Closed';
+            $closedCount++;
+
+        } else {
+            $displayStatus = 'Active';
+            $activeCount++;
+        }
+
+        $job['display_status'] = $displayStatus;
+
+        // Use the real count returned by getJobsByCompany()
+        $job['applicant_count'] = (int)(
+            $job['total_applications'] ?? 0
+        );
+
+        if ($job['applicant_count'] > $maxApplicants) {
+            $maxApplicants = $job['applicant_count'];
+        }
+    }
+
+    unset($job);
+
+    require __DIR__ . '/../views/company/analytics.php';
+}
+
 
 	private function getDummyApplicants() {
 		return [

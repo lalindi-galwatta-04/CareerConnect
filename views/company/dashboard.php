@@ -1,17 +1,35 @@
 <?php
 /**
  * CareerConnect - Company Dashboard
- * Compact overview with demo chart data. Replace demo arrays with database data later.
+ * Dashboard data is retrieved from the database through CompanyController.
  */
+
 $companyName = $company['company_name'] ?? 'Company Account';
-$totalApplications = $totalApplications ?? count($dummyApplicants ?? []);
+
+$totalApplications = $totalApplications ?? 0;
+
 $activeJobs = $activeJobs ?? 0;
 $postedJobs = $postedJobs ?? 0;
 $draftedJobs = $draftedJobs ?? 0;
-$pendingApplications = $pendingApplications ?? 0;
-$shortlistedApplications = $shortlistedApplications ?? 0;
-$interviewApplications = $interviewApplications ?? 0;
+
+// Chart data supplied by CompanyController
+$applicationTrendLabels = $applicationTrendLabels ?? [];
+$applicationTrendData = $applicationTrendData ?? [];
+
+$applicationStatusLabels = [
+    'Pending Review',
+    'Under Review',
+    'Interview Scheduled',
+    'Shortlisted',
+    'Rejected'
+];
+
+$applicationStatusData = $applicationStatusData ?? [0, 0, 0, 0, 0];
+
+$applicationsByJobLabels = $applicationsByJobLabels ?? [];
+$applicationsByJobData = $applicationsByJobData ?? [];
 ?>
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -23,10 +41,17 @@ $interviewApplications = $interviewApplications ?? 0;
     <style>
         /* Dashboard-specific styles; existing site stylesheet and navbar are retained. */
         :root { --cc-navy:#092853; --cc-blue:#065fd5; --cc-muted:#64748b; --cc-border:#e2e8f0; }
-        html, body { min-height:100%; }
+        html, body {  overflow-x: hidden; }
         body { background:#f5f7fb; }
-        .cc-dashboard { width:min(1500px,100%); margin:0 auto; padding:14px 22px 18px; }
-        .cc-dashboard-top { display:flex; justify-content:space-between; align-items:center; gap:14px; margin-bottom:14px; }
+       .cc-dashboard {
+    width: calc(100% - 287px);
+    max-width: none;
+    margin-left: 287px;
+    padding: 14px 20px 18px;
+    box-sizing: border-box;
+    min-width: 0;
+}
+.cc-dashboard-top { display:flex; justify-content:space-between; align-items:center; gap:14px; margin-bottom:14px; }
         .cc-dashboard-top h1 { color:var(--cc-navy); font-size:clamp(1.25rem,2vw,1.7rem); margin:0 0 4px; }
         .cc-dashboard-top p { color:var(--cc-muted); font-size:.85rem; margin:0; }
         .cc-quick-link { display:inline-flex; align-items:center; justify-content:center; gap:7px; border-radius:8px; padding:9px 12px; background:var(--cc-blue); color:#fff; text-decoration:none; font-size:.83rem; font-weight:600; white-space:nowrap; }
@@ -36,7 +61,7 @@ $interviewApplications = $interviewApplications ?? 0;
         .cc-stat:hover,.cc-chart-link:hover { transform:translateY(-2px); box-shadow:0 6px 18px rgba(15,23,42,.08); }
         .cc-stat-label { display:block; color:var(--cc-muted); font-size:.78rem; margin-bottom:5px; }
         .cc-stat-value { color:var(--cc-navy); font-size:1.65rem; line-height:1.1; font-weight:750; }
-        .cc-stat-icon { display:grid; place-items:center; width:38px; height:38px; border-radius:10px; background:#edf4ff; color:var(--cc-blue); font-size:1.15rem; flex-shrink:0; }
+        .cc-stat-icon {  display: none;}
         .cc-section-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 0 10px; }
         .cc-section-heading h2 { color:var(--cc-navy); font-size:1rem; margin:0; }
         .cc-section-heading p { color:var(--cc-muted); font-size:.76rem; margin:3px 0 0; }
@@ -174,7 +199,6 @@ require __DIR__ . '/partials/company_navbar.php';
                 <div class="cc-chart-footer"><span>Manage Job Vacancies</span><span aria-hidden="true">→</span></div>
             </a>
         </div>
-        <p class="cc-demo-note">Demo charts: the figures shown in these charts are sample data and are not yet connected to live application records.</p>
     </section>
 </main>
 
@@ -207,9 +231,10 @@ document.addEventListener('click', function (event) {
     new Chart(document.getElementById('applicationsOverTimeChart'), {
         type: 'line',
         data: {
-            labels: ['May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct'],
-            datasets: [{
-                label: 'Applications', data: [18, 27, 23, 39, 34, 48],
+            labels: <?php echo json_encode($applicationTrendLabels); ?>,
+datasets: [{
+    label: 'Applications',
+    data: <?php echo json_encode($applicationTrendData); ?>,
                 borderColor: '#065fd5', backgroundColor: 'rgba(6,95,213,.12)',
                 fill: true, tension: .35, pointRadius: 3, pointHoverRadius: 5
             }]
@@ -227,12 +252,14 @@ document.addEventListener('click', function (event) {
     new Chart(document.getElementById('applicationStatusChart'), {
         type: 'doughnut',
         data: {
-            labels: ['Pending Review', 'Shortlisted', 'Interview Scheduled', 'Rejected'],
-            datasets: [{
-                data: [28, 19, 12, 9],
-                backgroundColor: ['#f59e0b', '#10b981', '#3b82f6', '#ef4444'],
-                borderColor: '#ffffff', borderWidth: 3, hoverOffset: 5
-            }]
+            labels: <?php echo json_encode($applicationStatusLabels); ?>,
+datasets: [{
+    data: <?php echo json_encode($applicationStatusData); ?>,
+    backgroundColor: ['#f59e0b', '#3b82f6', '#8b5cf6', '#10b981', '#ef4444'],
+    borderColor: '#ffffff',
+    borderWidth: 3,
+    hoverOffset: 5
+}]
         },
         options: {
             responsive: true, maintainAspectRatio: false, cutout: '62%',
@@ -243,12 +270,14 @@ document.addEventListener('click', function (event) {
     new Chart(document.getElementById('applicationsByVacancyChart'), {
         type: 'bar',
         data: {
-            labels: ['Software Engineer', 'UI/UX Designer', 'QA Engineer', 'Data Analyst', 'Product Intern'],
-            datasets: [{
-                label: 'Applications', data: [46, 32, 27, 21, 14],
-                backgroundColor: ['#065fd5', '#2878df', '#4d91e8', '#79acef', '#a5c8f5'],
-                borderRadius: 5, maxBarThickness: 22
-            }]
+            labels: <?php echo json_encode($applicationsByJobLabels); ?>,
+datasets: [{
+    label: 'Applications',
+    data: <?php echo json_encode($applicationsByJobData); ?>,
+    backgroundColor: ['#065fd5', '#2878df', '#4d91e8', '#79acef', '#a5c8f5'],
+    borderRadius: 5,
+    maxBarThickness: 22
+}]
         },
         options: {
             indexAxis: 'y', responsive: true, maintainAspectRatio: false,

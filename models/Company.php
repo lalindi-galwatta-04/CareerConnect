@@ -53,7 +53,6 @@ class CompanyModel {
 				  WHERE j.company_id = :company_id
 				  GROUP BY j.job_id
 				  ORDER BY j.created_at DESC";
-
 		$stmt = $this->conn->prepare($query);
 
 		$stmt->execute([
@@ -242,5 +241,239 @@ class CompanyModel {
 		]);
 
 		return $stmt->fetch();
+	}
+
+public function getApplicationTrends($company_id) {
+
+    $query = "SELECT
+                YEAR(applied_at) AS application_year,
+                MONTH(applied_at) AS application_month,
+                COUNT(*) AS total
+              FROM Job_application ja
+              INNER JOIN Job_posting jp
+                ON ja.job_id = jp.job_id
+              WHERE jp.company_id = :company_id
+                AND ja.applied_at >= DATE_FORMAT(
+                    DATE_SUB(CURDATE(), INTERVAL 5 MONTH),
+                    '%Y-%m-01'
+                )
+                AND ja.applied_at < DATE_ADD(
+                    LAST_DAY(CURDATE()),
+                    INTERVAL 1 DAY
+                )
+              GROUP BY YEAR(applied_at), MONTH(applied_at)
+              ORDER BY application_year, application_month";
+
+    $stmt = $this->conn->prepare($query);
+
+    $stmt->execute([
+        ':company_id' => $company_id
+    ]);
+
+    return $stmt->fetchAll();
+}
+
+
+public function getApplicationStatusCounts($company_id) {
+
+    $query = "SELECT
+                ja.status,
+                COUNT(*) AS total
+              FROM Job_application ja
+              INNER JOIN Job_posting jp
+                ON ja.job_id = jp.job_id
+              WHERE jp.company_id = :company_id
+              GROUP BY ja.status";
+
+    $stmt = $this->conn->prepare($query);
+
+    $stmt->execute([
+        ':company_id' => $company_id
+    ]);
+
+    return $stmt->fetchAll();
+}
+
+
+public function getApplicationsByJob($company_id) {
+
+    $query = "SELECT
+                jp.job_id,
+                jp.title,
+                COUNT(ja.application_id) AS total_applications
+              FROM Job_posting jp
+              LEFT JOIN Job_application ja
+                ON jp.job_id = ja.job_id
+              WHERE jp.company_id = :company_id
+              GROUP BY jp.job_id, jp.title
+              ORDER BY total_applications DESC, jp.title ASC
+              LIMIT 5";
+
+    $stmt = $this->conn->prepare($query);
+
+    $stmt->execute([
+        ':company_id' => $company_id
+    ]);
+
+    return $stmt->fetchAll();
+}
+
+		public function getApplicationDetails($application_id, $company_id) {
+		$query = "SELECT
+					ja.application_id,
+					ja.status,
+					ja.applied_at,
+
+					jp.title AS job_title,
+
+					js.user_id AS job_seeker_id,
+					js.first_name,
+					js.last_name,
+					CONCAT_WS(' ', js.first_name, js.last_name) AS candidate_name,
+					js.skills,
+					js.education_level,
+					js.years_of_experience,
+
+					u.email,
+					u.phone_number
+
+				  FROM Job_application ja
+
+				  INNER JOIN Job_posting jp
+					ON ja.job_id = jp.job_id
+
+				  INNER JOIN Job_seeker js
+					ON ja.job_seeker_id = js.user_id
+
+				  INNER JOIN User u
+					ON js.user_id = u.user_id
+
+				  WHERE ja.application_id = :application_id
+				  AND jp.company_id = :company_id";
+
+		$stmt = $this->conn->prepare($query);
+
+		$stmt->execute([
+			':application_id' => $application_id,
+			':company_id' => $company_id
+		]);
+
+		return $stmt->fetch();
+	}
+
+
+public function getApplicationsByCompany($company_id) {
+
+    $query = "SELECT
+                ja.application_id,
+                ja.status,
+                ja.applied_at,
+                jp.title AS job_title,
+                CONCAT_WS(' ', js.first_name, js.last_name) AS name,
+                u.email
+
+              FROM Job_application ja
+
+              INNER JOIN Job_posting jp
+                ON ja.job_id = jp.job_id
+
+              INNER JOIN Job_seeker js
+                ON ja.job_seeker_id = js.user_id
+
+              INNER JOIN User u
+                ON js.user_id = u.user_id
+
+              WHERE jp.company_id = :company_id
+
+              ORDER BY ja.applied_at DESC";
+
+    $stmt = $this->conn->prepare($query);
+
+    $stmt->execute([
+        ':company_id' => $company_id
+    ]);
+
+    return $stmt->fetchAll();
+}
+
+
+public function getApplicationMetrics($company_id) {
+
+    $query = "SELECT
+                COUNT(ja.application_id) AS total_applications,
+
+                COALESCE(SUM(
+                    CASE WHEN ja.status = 'pending'
+                    THEN 1 ELSE 0 END
+                ), 0) AS pending,
+
+                COALESCE(SUM(
+                    CASE WHEN ja.status = 'shortlisted'
+                    THEN 1 ELSE 0 END
+                ), 0) AS shortlisted,
+
+                COALESCE(SUM(
+    CASE WHEN ja.status = 'reviewed'
+    THEN 1 ELSE 0 END
+), 0) AS reviewed,
+
+				COALESCE(SUM(
+    CASE WHEN ja.status = 'interview_scheduled'
+    THEN 1 ELSE 0 END
+), 0) AS interview_scheduled,
+
+				COALESCE(SUM(
+                    CASE WHEN ja.status = 'rejected'
+                    THEN 1 ELSE 0 END
+                ), 0) AS rejected
+
+              FROM Job_application ja
+
+              INNER JOIN Job_posting jp
+                ON ja.job_id = jp.job_id
+
+              WHERE jp.company_id = :company_id";
+
+    $stmt = $this->conn->prepare($query);
+
+    $stmt->execute([
+        ':company_id' => $company_id
+    ]);
+
+    return $stmt->fetch();
+}
+
+
+	public function updateApplicationStatus($application_id, $company_id, $status) {
+
+		$allowedStatuses = [
+			'pending',
+			'reviewed',
+			'shortlisted',
+			'interview_scheduled',
+			'rejected'
+		];
+
+		if (!in_array($status, $allowedStatuses, true)) {
+			return false;
+		}
+
+		$query = "UPDATE Job_application ja
+
+				  INNER JOIN Job_posting jp
+					ON ja.job_id = jp.job_id
+
+				  SET ja.status = :status
+
+				  WHERE ja.application_id = :application_id
+				  AND jp.company_id = :company_id";
+
+		$stmt = $this->conn->prepare($query);
+
+		return $stmt->execute([
+			':status' => $status,
+			':application_id' => $application_id,
+			':company_id' => $company_id
+		]);
 	}
 }

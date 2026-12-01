@@ -9,7 +9,7 @@ $draftCount = $draftCount ?? 0;
 $closedCount = $closedCount ?? 0;
 $pendingApplications = $pendingApplications ?? 0;
 $shortlistedApplications = $shortlistedApplications ?? 0;
-$interviewApplications = $interviewApplications ?? 0;
+$reviewedApplications = $reviewedApplications ?? 0;
 $rejectedApplications = $rejectedApplications ?? 0;
 $maxApplicants = $maxApplicants ?? 0;
 // Total vacancies
@@ -44,10 +44,10 @@ $shortlistedWidth =
 	$totalApplicants > 0
 		? ($shortlistedApplications / $totalApplicants) * 100
 		: 0;
-$interviewWidth =
-	$totalApplicants > 0
-		? ($interviewApplications / $totalApplicants) * 100
-		: 0;
+$reviewedWidth =
+    $totalApplicants > 0
+        ? ($reviewedApplications / $totalApplicants) * 100
+        : 0;
 $rejectedWidth =
 	$totalApplicants > 0
 		? ($rejectedApplications / $totalApplicants) * 100
@@ -341,6 +341,55 @@ function formatAnalyticsDate($date) {
 		.performance-filter-summary {
 			font-size: 12px; color: #64748b; margin: -4px 0 12px;
 		}
+		.pagination-container {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-top: 18px;
+    padding-top: 15px;
+    border-top: 1px solid #e5e7eb;
+}
+
+.pagination-info {
+    font-size: 12px;
+    color: #64748b;
+}
+
+.pagination-buttons {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 12px;
+    color: #475569;
+}
+
+.pagination-buttons button {
+    padding: 8px 13px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    background: #ffffff;
+    color: #0a1d37;
+    cursor: pointer;
+    font: inherit;
+}
+
+.pagination-buttons button:hover:not(:disabled) {
+    background: #f1f5f9;
+}
+
+.pagination-buttons button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+@media (max-width: 500px) {
+    .pagination-container {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+}
 		.clear-performance-filters {
 			padding: 10px 12px; border: 1px solid #cbd5e1;
 			border-radius: 6px; background: #fff; cursor: pointer;
@@ -671,21 +720,21 @@ require __DIR__ . '/partials/company_navbar.php';
 					</div>
 				</div>
 				<div class="status-row">
-					<div class="status-info">
-						<span class="status-name">
-							Interview Scheduled
-						</span>
-						<span class="status-number">
-							<?php echo $interviewApplications; ?>
-						</span>
-					</div>
-					<div class="progress-track">
-						<div
-							class="progress-fill status-interview-fill"
-							style="width:<?php echo round($interviewWidth, 1); ?>%;"
-						></div>
-					</div>
-				</div>
+    <div class="status-info">
+        <span class="status-name">
+            Under Review
+        </span>
+        <span class="status-number">
+            <?php echo $reviewedApplications; ?>
+        </span>
+    </div>
+    <div class="progress-track">
+        <div
+            class="progress-fill status-interview-fill"
+            style="width:<?php echo round($reviewedWidth, 1); ?>%;"
+        ></div>
+    </div>
+</div>
 				<div class="status-row">
 					<div class="status-info">
 						<span class="status-name">
@@ -847,11 +896,13 @@ require __DIR__ . '/partials/company_navbar.php';
 							$jobLocationText = $job['location'] ?? '';
 							?>
 							<tr class="performance-row"
-								data-title="<?php echo htmlspecialchars($jobTitleText, ENT_QUOTES, 'UTF-8'); ?>"
-								data-location="<?php echo htmlspecialchars($jobLocationText, ENT_QUOTES, 'UTF-8'); ?>"
-								data-status="<?php echo htmlspecialchars($displayStatus, ENT_QUOTES, 'UTF-8'); ?>"
-								data-applicants="<?php echo $jobApplicantCount; ?>"
-								data-original-index="<?php echo (int)array_search($job, $jobs, true); ?>">
+    data-title="<?php echo htmlspecialchars($jobTitleText, ENT_QUOTES, 'UTF-8'); ?>"
+    data-location="<?php echo htmlspecialchars($jobLocationText, ENT_QUOTES, 'UTF-8'); ?>"
+    data-status="<?php echo htmlspecialchars($displayStatus, ENT_QUOTES, 'UTF-8'); ?>"
+    data-applicants="<?php echo $jobApplicantCount; ?>"
+    data-opening-date="<?php echo htmlspecialchars($job['opening_date'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
+    data-closing-date="<?php echo htmlspecialchars($job['closing_date'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
+    data-original-index="<?php echo (int)array_search($job, $jobs, true); ?>">
 								<td data-label="Vacant Role">
 									<span class="job-title">
 										<?php
@@ -914,6 +965,23 @@ require __DIR__ . '/partials/company_navbar.php';
 						</tbody>
 					</table>
 				</div>
+				<div class="pagination-container" id="vacancyPagination">
+    <span class="pagination-info" id="paginationInfo">
+        Showing 1–5 of 8 vacancies
+    </span>
+
+    <div class="pagination-buttons">
+        <button type="button" id="previousPage" disabled>
+            Previous
+        </button>
+
+        <span id="currentPageInfo">Page 1 of 2</span>
+
+        <button type="button" id="nextPage">
+            Next
+        </button>
+    </div>
+</div>
 				<div class="empty-message" id="noVacancyMatches" style="display:none;">
 					No vacancies match your filters. Try changing or clearing the filters.
 				</div>
@@ -990,57 +1058,184 @@ require __DIR__ . '/partials/company_navbar.php';
 
 <script>
 // Vacancy performance filters and sorting (display-only; no backend changes)
+
+// Vacancy performance filters, sorting and pagination
 (function () {
-	const search = document.getElementById('vacancySearch');
-	const statusFilter = document.getElementById('vacancyStatusFilter');
-	const sortSelect = document.getElementById('vacancySort');
-	const clearButton = document.getElementById('clearPerformanceFilters');
-	const summary = document.getElementById('performanceFilterSummary');
-	const noMatches = document.getElementById('noVacancyMatches');
-	const tbody = document.querySelector('.performance-table tbody');
-	if (!search || !statusFilter || !sortSelect || !tbody) return;
+    const search = document.getElementById('vacancySearch');
+    const statusFilter = document.getElementById('vacancyStatusFilter');
+    const sortSelect = document.getElementById('vacancySort');
+    const clearButton = document.getElementById('clearPerformanceFilters');
+    const summary = document.getElementById('performanceFilterSummary');
+    const noMatches = document.getElementById('noVacancyMatches');
+    const tbody = document.querySelector('.performance-table tbody');
 
-	const rows = Array.from(tbody.querySelectorAll('.performance-row'));
-	function applyVacancyFilters() {
-		const query = search.value.toLowerCase().trim();
-		const status = statusFilter.value.toLowerCase();
-		let visible = rows.filter(function (row) {
-			const title = (row.dataset.title || '').toLowerCase();
-			const location = (row.dataset.location || '').toLowerCase();
-			const rowStatus = (row.dataset.status || '').toLowerCase();
-			const matchesSearch = !query || title.includes(query) || location.includes(query);
-			const matchesStatus = !status || rowStatus === status;
-			return matchesSearch && matchesStatus;
-		});
+    const pagination = document.getElementById('vacancyPagination');
+    const paginationInfo = document.getElementById('paginationInfo');
+    const currentPageInfo = document.getElementById('currentPageInfo');
+    const previousButton = document.getElementById('previousPage');
+    const nextButton = document.getElementById('nextPage');
 
-		const sort = sortSelect.value;
-		visible.sort(function (a, b) {
-			if (sort === 'applicants-desc') return Number(b.dataset.applicants) - Number(a.dataset.applicants);
-			if (sort === 'applicants-asc') return Number(a.dataset.applicants) - Number(b.dataset.applicants);
-			if (sort === 'title-asc') return (a.dataset.title || '').localeCompare(b.dataset.title || '');
-			if (sort === 'title-desc') return (b.dataset.title || '').localeCompare(a.dataset.title || '');
-			return Number(a.dataset.originalIndex) - Number(b.dataset.originalIndex);
-		});
+    if (!search || !statusFilter || !sortSelect || !tbody) return;
 
-		rows.forEach(function (row) { row.style.display = 'none'; });
-		visible.forEach(function (row) {
-			row.style.display = '';
-			tbody.appendChild(row);
-		});
-		if (summary) summary.textContent = 'Showing ' + visible.length + ' of ' + rows.length + ' vacancy/vacancies';
-		if (noMatches) noMatches.style.display = visible.length ? 'none' : 'block';
-	}
-	search.addEventListener('input', applyVacancyFilters);
-	statusFilter.addEventListener('change', applyVacancyFilters);
-	sortSelect.addEventListener('change', applyVacancyFilters);
-	clearButton.addEventListener('click', function () {
-		search.value = '';
-		statusFilter.value = '';
-		sortSelect.value = 'default';
-		applyVacancyFilters();
-	});
-	applyVacancyFilters();
+    const rows = Array.from(tbody.querySelectorAll('.performance-row'));
+
+    const rowsPerPage = 5;
+    let currentPage = 1;
+    let filteredRows = [...rows];
+
+    function renderPagination() {
+        const totalRows = filteredRows.length;
+        const totalPages = Math.ceil(totalRows / rowsPerPage);
+
+        if (totalRows === 0) {
+            currentPage = 1;
+        } else {
+            currentPage = Math.min(currentPage, totalPages);
+        }
+
+        const startIndex = (currentPage - 1) * rowsPerPage;
+        const endIndex = Math.min(startIndex + rowsPerPage, totalRows);
+
+        // Hide all rows first
+        rows.forEach(row => {
+            row.style.display = 'none';
+        });
+
+        // Display only rows for the current page
+        const pageRows = filteredRows.slice(startIndex, endIndex);
+
+        pageRows.forEach(row => {
+            row.style.display = '';
+            tbody.appendChild(row);
+        });
+
+        // Update pagination information
+        if (paginationInfo) {
+            paginationInfo.textContent = totalRows > 0
+                ? `Showing ${startIndex + 1}–${endIndex} of ${totalRows} vacancies`
+                : 'No vacancies to display';
+        }
+
+        if (currentPageInfo) {
+            currentPageInfo.textContent =
+                `Page ${totalRows > 0 ? currentPage : 0} of ${totalPages}`;
+        }
+
+        if (previousButton) {
+            previousButton.disabled = currentPage <= 1;
+        }
+
+        if (nextButton) {
+            nextButton.disabled = currentPage >= totalPages;
+        }
+
+        if (pagination) {
+            pagination.style.display = totalPages > 1 ? 'flex' : 'none';
+        }
+
+        if (noMatches) {
+            noMatches.style.display = totalRows === 0 ? 'block' : 'none';
+        }
+    }
+
+    function applyVacancyFilters() {
+        const query = search.value.toLowerCase().trim();
+        const status = statusFilter.value.toLowerCase();
+
+        filteredRows = rows.filter(function (row) {
+            const title = (row.dataset.title || '').toLowerCase();
+            const location = (row.dataset.location || '').toLowerCase();
+            const rowStatus = (row.dataset.status || '').toLowerCase();
+
+            const matchesSearch =
+                !query || title.includes(query) || location.includes(query);
+
+            const matchesStatus =
+                !status || rowStatus === status;
+
+            return matchesSearch && matchesStatus;
+        });
+
+        // Apply sorting to all matching rows
+        const sort = sortSelect.value;
+
+        filteredRows.sort(function (a, b) {
+            if (sort === 'applicants-desc') {
+                return Number(b.dataset.applicants) -
+                    Number(a.dataset.applicants);
+            }
+
+            if (sort === 'applicants-asc') {
+                return Number(a.dataset.applicants) -
+                    Number(b.dataset.applicants);
+            }
+
+            if (sort === 'title-asc') {
+                return (a.dataset.title || '').localeCompare(
+                    b.dataset.title || ''
+                );
+            }
+
+            if (sort === 'title-desc') {
+                return (b.dataset.title || '').localeCompare(
+                    a.dataset.title || ''
+                );
+            }
+
+            return Number(a.dataset.originalIndex) -
+                Number(b.dataset.originalIndex);
+        });
+
+        // Return to page 1 whenever filters or sorting change
+        currentPage = 1;
+
+        if (summary) {
+            summary.textContent =
+                `Showing ${filteredRows.length} of ${rows.length} vacancy/vacancies`;
+        }
+
+        renderPagination();
+    }
+
+    search.addEventListener('input', applyVacancyFilters);
+    statusFilter.addEventListener('change', applyVacancyFilters);
+    sortSelect.addEventListener('change', applyVacancyFilters);
+
+    if (previousButton) {
+        previousButton.addEventListener('click', function () {
+            if (currentPage > 1) {
+                currentPage--;
+                renderPagination();
+            }
+        });
+    }
+
+    if (nextButton) {
+        nextButton.addEventListener('click', function () {
+            const totalPages = Math.ceil(
+                filteredRows.length / rowsPerPage
+            );
+
+            if (currentPage < totalPages) {
+                currentPage++;
+                renderPagination();
+            }
+        });
+    }
+
+    if (clearButton) {
+        clearButton.addEventListener('click', function () {
+            search.value = '';
+            statusFilter.value = '';
+            sortSelect.value = 'default';
+
+            applyVacancyFilters();
+        });
+    }
+
+    applyVacancyFilters();
 })();
+
 
 // Report builder modal, preview, CSV export and print-to-PDF
 (function () {
@@ -1140,10 +1335,18 @@ require __DIR__ . '/partials/company_navbar.php';
 		const sections = getSelectedSections();
 		if (!sections.length) { showError('Select at least one report section.'); return; }
 		const rows = getRows(range);
-		const statusRows = Array.from(document.querySelectorAll('.analytics-card')).flatMap(card => Array.from(card.querySelectorAll('.status-row')).map(row => ({
-			status: row.querySelector('.status-name')?.textContent.trim() || '',
-			count: row.querySelector('.status-number')?.textContent.trim() || '0'
-		})));
+		const statusCard = Array.from(
+    document.querySelectorAll('.analytics-card')
+).find(card =>
+    card.querySelector('h2')?.textContent.trim() === 'Application Status'
+);
+
+const statusRows = statusCard
+    ? Array.from(statusCard.querySelectorAll('.status-row')).map(row => ({
+        status: row.querySelector('.status-name')?.textContent.trim() || '',
+        count: row.querySelector('.status-number')?.textContent.trim() || '0'
+    }))
+    : [];
 		currentReport = {
 			title: 'CareerConnect Recruitment Analytics Report',
 			generatedAt: new Date().toLocaleString(),
