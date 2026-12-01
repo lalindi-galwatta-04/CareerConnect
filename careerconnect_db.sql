@@ -201,7 +201,7 @@ CREATE TABLE `job_application` (
   `application_id` int(11) NOT NULL,
   `job_id` int(11) NOT NULL,
   `job_seeker_id` int(11) NOT NULL,
-  `status` enum('pending','reviewed','shortlisted','rejected') DEFAULT 'pending',
+  `status` enum('pending','reviewed','shortlisted','interview_scheduled','rejected') DEFAULT 'pending',
   `applied_at` timestamp NOT NULL DEFAULT current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
@@ -591,6 +591,11 @@ ALTER TABLE `training_provider`
 ALTER TABLE `work_experience`
   ADD CONSTRAINT `fk_work_exp_job_seeker` FOREIGN KEY (`job_seeker_id`) REFERENCES `job_seeker` (`user_id`) ON DELETE CASCADE;
 COMMIT;
+
+ALTER TABLE job_seeker
+ADD COLUMN location VARCHAR(150) DEFAULT NULL,
+ADD COLUMN professional_summary TEXT DEFAULT NULL,
+ADD COLUMN cv_path VARCHAR(255) DEFAULT NULL;
 
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;
 /*!40101 SET CHARACTER_SET_RESULTS=@OLD_CHARACTER_SET_RESULTS */;
