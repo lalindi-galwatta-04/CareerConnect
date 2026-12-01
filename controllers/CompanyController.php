@@ -91,12 +91,6 @@ public function dashboard() {
         $statusLookup['rejected']
     ];
 
-	echo '<pre>';
-print_r($statusRows);
-print_r($applicationStatusData);
-echo '</pre>';
-exit;
-
     // Applications by job - top five vacancies
     $jobApplicationRows =
         $this->companyModel->getApplicationsByJob($user_id);
