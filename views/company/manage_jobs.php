@@ -174,8 +174,9 @@ if (!empty($jobs)) {
 			.pagination-area { flex-direction:column; align-items:flex-start; }
 		}
 	</style>
+	<link rel="stylesheet" href="public/css/company.css?v=1">
 </head>
-<body>
+<body class="company-module">
 <?php
 $activePage = 'jobs';
 require __DIR__ . '/partials/company_navbar.php';

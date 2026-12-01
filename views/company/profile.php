@@ -323,8 +323,9 @@
 			.form-actions { grid-template-columns: 1fr; }
 		}
 	</style>
+	<link rel="stylesheet" href="public/css/company.css?v=1">
 </head>
-<body>
+<body class="company-module">
 <?php
 $companyName = $company['company_name'] ?? 'Company Account';
 $activePage = 'profile';
@@ -382,14 +383,12 @@ $profileCompletion = (int)round(($profileCompleted / count($profileFields)) * 10
 	<div class="profile-page">
 		<div class="profile-header">
 			<div class="profile-heading">
-				<div class="profile-heading-icon" aria-hidden="true">🏢</div>
 				<div>
 					<h1>Company Profile</h1>
 					<p>Manage your organization details and public company information.</p>
 				</div>
 			</div>
-			<a href="index.php?action=company_dashboard" class="btn btn-secondary">Back to Dashboard</a>
-		</div>
+			</div>
 
 		<?php if (isset($error) && $error !== ''): ?>
 			<div class="profile-alert profile-alert-error" role="alert">
@@ -406,7 +405,6 @@ $profileCompletion = (int)round(($profileCompleted / count($profileFields)) * 10
 			<div class="profile-main-column">
 				<section class="profile-card">
 					<div class="profile-card-heading">
-						<div class="profile-section-icon" aria-hidden="true">📋</div>
 						<div>
 							<h2>General Organization Details</h2>
 							<p>Keep your company details accurate and up to date.</p>
@@ -436,7 +434,7 @@ $profileCompletion = (int)round(($profileCompleted / count($profileFields)) * 10
 							<p class="field-hint">A clear description helps job seekers understand your organization.</p>
 						</div>
 
-						<h3 class="profile-section-title"><span aria-hidden="true">🌐</span> Web Information</h3>
+						<h3 class="profile-section-title"> Web Information</h3>
 						<div class="form-group">
 							<label for="website">Company Website URL</label>
 							<input type="url" id="website" name="website" value="<?php echo htmlspecialchars($profileWebsite, ENT_QUOTES, 'UTF-8'); ?>" placeholder="https://www.company.com" autocomplete="url">
@@ -500,8 +498,7 @@ $profileCompletion = (int)round(($profileCompleted / count($profileFields)) * 10
 
 				<section class="profile-card">
 					<div class="profile-tips">
-						<div class="profile-tips-icon" aria-hidden="true">💡</div>
-						<div>
+					<div>
 							<h2>Keep your profile up to date</h2>
 							<p>Complete your organization details so job seekers can learn about your company and make informed decisions about opportunities you publish.</p>
 						</div>

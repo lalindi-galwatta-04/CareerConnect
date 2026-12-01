@@ -502,8 +502,9 @@ function formatAnalyticsDate($date) {
 			}
 		}
 	</style>
+	<link rel="stylesheet" href="public/css/company.css?v=1">
 </head>
-<body>
+<body class="company-module">
 <?php
 $activePage = 'analytics';
 require __DIR__ . '/partials/company_navbar.php';

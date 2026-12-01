@@ -11,8 +11,9 @@ $companyName = $company['company_name'] ?? 'Company Account';
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 	<title><?php echo htmlspecialchars($pageTitle); ?> - CareerConnect</title>
 	<link rel="stylesheet" href="public/css/style.css?v=5.0">
+	<link rel="stylesheet" href="public/css/company.css?v=1">
 </head>
-<body>
+<body class="company-module">
 
 <?php
 $activePage = 'jobs';
