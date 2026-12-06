@@ -8,9 +8,10 @@ class Booking {
 
     // Retrieve sessions with optional status filtering
     public function getSessionsByCoach($coach_id, $status = 'all') {
-        $query = "SELECT ci.*, js.first_name, js.last_name 
-                  FROM Coach_interaction ci 
-                  JOIN Job_seeker js ON ci.job_seeker_id = js.user_id 
+        $query = "SELECT ci.*, js.first_name, js.last_name, u.email AS client_email, u.phone_number AS client_phone
+                  FROM Coach_interaction ci
+                  JOIN Job_seeker js ON ci.job_seeker_id = js.user_id
+                  LEFT JOIN User u ON ci.job_seeker_id = u.user_id
                   WHERE ci.coach_id = :coach_id";
         
         if ($status !== 'all') {
@@ -30,15 +31,28 @@ class Booking {
         return $stmt->fetchAll();
     }
 
-    // Update session status and notes
-    public function updateSessionStatus($interaction_id, $status, $notes = "") {
-        $query = "UPDATE Coach_interaction SET status = :status, notes = :notes WHERE interaction_id = :id";
+    // Fetch one session only if it belongs to the given coach
+    public function getSessionForCoach($interaction_id, $coach_id) {
+        $query = "SELECT * FROM Coach_interaction WHERE interaction_id = :id AND coach_id = :coach_id LIMIT 1";
         $stmt = $this->conn->prepare($query);
-        return $stmt->execute([
+        $stmt->execute([':id' => $interaction_id, ':coach_id' => $coach_id]);
+        return $stmt->fetch();
+    }
+
+    // Update session status and notes (restricted to the owning coach when $coach_id is given)
+    public function updateSessionStatus($interaction_id, $status, $notes = "", $coach_id = null) {
+        $query = "UPDATE Coach_interaction SET status = :status, notes = :notes WHERE interaction_id = :id";
+        $params = [
             ':status' => $status,
-            ':notes' => $notes,
+            ':notes' => $notes !== '' ? $notes : null,
             ':id' => $interaction_id
-        ]);
+        ];
+        if ($coach_id !== null) {
+            $query .= " AND coach_id = :coach_id";
+            $params[':coach_id'] = $coach_id;
+        }
+        $stmt = $this->conn->prepare($query);
+        return $stmt->execute($params);
     }
 
     // Calculate metrics for dashboard summary cards

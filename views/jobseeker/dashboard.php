@@ -112,13 +112,13 @@ require __DIR__ . '/partials/jobseeker_header.php';
                     "ci.session_date",
                     "ci.duration_minutes",
                     "ci.status",
-                    "COALESCE(cp.coach_name, u.email, 'Career Coach') AS coach_name",
+                    "COALESCE(NULLIF(cp.full_name, ''), cp.coach_name, u.email, 'Career Coach') AS coach_name",
                     "COALESCE(cp.specialization, 'Career Guidance') AS specialization"
                 );
                 $selectParts[] = in_array('rating', $ciCols, true) ? "ci.rating" : "NULL AS rating";
 
                 if (in_array('feedback', $ciCols, true) && in_array('notes', $ciCols, true)) {
-                    $selectParts[] = "COALESCE(NULLIF(ci.feedback, ''), ci.notes) AS review_text";
+                    $selectParts[] = "COALESCE(NULLIF(ci.feedback, ''), CASE WHEN ci.rating IS NOT NULL THEN ci.notes END) AS review_text";
                 } elseif (in_array('feedback', $ciCols, true)) {
                     $selectParts[] = "ci.feedback AS review_text";
                 } elseif (in_array('review', $ciCols, true)) {
@@ -132,7 +132,7 @@ require __DIR__ . '/partials/jobseeker_header.php';
                 $sStmt = $conn->prepare("
                     SELECT " . implode(", ", $selectParts) . "
                     FROM coach_interaction ci
-                    LEFT JOIN coach_profile cp ON ci.coach_id = cp.user_id
+                    LEFT JOIN career_coach cp ON ci.coach_id = cp.user_id
                     LEFT JOIN user u ON ci.coach_id = u.user_id
                     WHERE ci.job_seeker_id = ?
                     ORDER BY ci.session_date DESC, ci.interaction_id DESC
@@ -237,7 +237,7 @@ require __DIR__ . '/partials/jobseeker_header.php';
                                                 </div>
                                             <?php endif; ?>
                                         </div>
-                                    <?php elseif ($st !== 'cancelled'): ?>
+                                    <?php elseif ($st === 'completed'): ?>
                                         <form action="index.php?action=submit_feedback" method="POST" style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
                                             <input type="hidden" name="interaction_id" value="<?= (int)$sess['interaction_id'] ?>">
                                             <input type="hidden" name="redirect_to" value="jobseeker_dashboard">
@@ -248,11 +248,13 @@ require __DIR__ . '/partials/jobseeker_header.php';
                                                 <option value="2">2 ★</option>
                                                 <option value="1">1 ★</option>
                                             </select>
-                                            <input type="text" name="review" placeholder="Write a review for your coach..." required style="padding: 0.32rem 0.6rem; border: 1px solid #cbd5e1; border-radius: 6px; min-width: 190px;">
+                                            <input type="text" name="review" minlength="5" maxlength="1000" placeholder="Write a review for your coach..." required style="padding: 0.32rem 0.6rem; border: 1px solid #cbd5e1; border-radius: 6px; min-width: 190px;">
                                             <button type="submit" class="btn" style="padding: 0.35rem 0.8rem; font-size: 0.8rem;">Submit Review</button>
                                         </form>
-                                    <?php else: ?>
+                                    <?php elseif ($st === 'cancelled'): ?>
                                         <span style="color: #94a3b8; font-size: 0.82rem;">Session cancelled</span>
+                                    <?php else: ?>
+                                        <span style="color: #64748b; font-size: 0.82rem;">Review opens after the coach marks it completed</span>
                                     <?php endif; ?>
                                 </td>
                             </tr>

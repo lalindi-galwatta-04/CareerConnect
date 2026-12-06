@@ -176,17 +176,33 @@ require __DIR__ . '/partials/coach_navbar.php';
                 Update your personal details, qualifications, certifications, skills, and session rates.
             </p>
 
-            <form action="index.php?action=coach_profile" method="POST">
-                
+            <?php if (!empty($successMessage)): ?>
+                <div style="background: rgba(52, 211, 153, 0.15); border: 1px solid #34d399; color: #065f46; padding: 0.8rem; border-radius: 8px; margin-bottom: 1rem; font-weight: 600; text-align: center;">
+                    <?php echo htmlspecialchars($successMessage); ?>
+                </div>
+            <?php endif; ?>
+            <?php if (!empty($errors)): ?>
+                <div style="background: rgba(239, 68, 68, 0.12); border: 1px solid #ef4444; color: #991b1b; padding: 0.8rem 1rem; border-radius: 8px; margin-bottom: 1rem; font-size: 0.9rem;">
+                    <strong>Please fix the following before saving:</strong>
+                    <ul style="margin: 0.4rem 0 0 1.1rem; padding: 0;">
+                        <?php foreach ($errors as $err): ?>
+                            <li><?php echo htmlspecialchars($err); ?></li>
+                        <?php endforeach; ?>
+                    </ul>
+                </div>
+            <?php endif; ?>
+
+            <form action="index.php?action=coach_profile" method="POST" id="coachProfileForm">
+
                 <!-- Full Name & Display Title -->
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
                     <div class="form-group">
                         <label>Full Name</label>
-                        <input type="text" name="full_name" value="<?php echo htmlspecialchars($coach['full_name'] ?? $coach['coach_name'] ?? ''); ?>" placeholder="e.g. Dr. Jane Doe" required>
+                        <input type="text" name="full_name" value="<?php echo htmlspecialchars($coach['full_name'] ?? $coach['coach_name'] ?? ''); ?>" placeholder="e.g. Dr. Jane Doe" minlength="2" maxlength="100" pattern="[A-Za-zÀ-ÿ .'\-]+" title="Letters, spaces, dots, apostrophes and hyphens only" required>
                     </div>
                     <div class="form-group">
                         <label>Display Title / Tagline</label>
-                        <input type="text" name="display_title" value="<?php echo htmlspecialchars($coach['display_title'] ?? ''); ?>" placeholder="e.g. Senior Executive Coach & Career Strategist" required>
+                        <input type="text" name="display_title" value="<?php echo htmlspecialchars($coach['display_title'] ?? ''); ?>" placeholder="e.g. Senior Executive Coach & Career Strategist" maxlength="255" required>
                     </div>
                 </div>
 
@@ -194,11 +210,11 @@ require __DIR__ . '/partials/coach_navbar.php';
                 <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 1rem;">
                     <div class="form-group">
                         <label>Current Workplace / Organization</label>
-                        <input type="text" name="workplace" value="<?php echo htmlspecialchars($coach['workplace'] ?? ''); ?>" placeholder="e.g. Apex Global Solutions / Independent Coach" required>
+                        <input type="text" name="workplace" value="<?php echo htmlspecialchars($coach['workplace'] ?? ''); ?>" placeholder="e.g. Apex Global Solutions / Independent Coach" maxlength="255" required>
                     </div>
                     <div class="form-group">
                         <label>Overall Experience (Years)</label>
-                        <input type="number" min="0" max="60" name="experience_years" value="<?php echo htmlspecialchars($coach['experience_years'] ?? '0'); ?>" required>
+                        <input type="number" min="0" max="60" step="1" id="overallExperience" name="experience_years" value="<?php echo htmlspecialchars($coach['experience_years'] ?? '0'); ?>" required>
                     </div>
                 </div>
 
@@ -206,11 +222,11 @@ require __DIR__ . '/partials/coach_navbar.php';
                 <div style="display: grid; grid-template-columns: 1.5fr 1fr; gap: 1rem;">
                     <div class="form-group">
                         <label>Primary Specialization</label>
-                        <input type="text" name="specialization" value="<?php echo htmlspecialchars($coach['specialization'] ?? ''); ?>" placeholder="e.g. Leadership & Executive Coaching" required>
+                        <input type="text" name="specialization" value="<?php echo htmlspecialchars($coach['specialization'] ?? ''); ?>" placeholder="e.g. Leadership & Executive Coaching" maxlength="150" required>
                     </div>
                     <div class="form-group">
                         <label>Hourly Rate (LKR / Rs.)</label>
-                        <input type="number" step="50.00" min="0" name="hourly_rate" value="<?php echo htmlspecialchars($coach['hourly_rate'] ?? '2500.00'); ?>" placeholder="e.g. 5000.00" required>
+                        <input type="number" step="0.01" min="0" max="1000000" name="hourly_rate" value="<?php echo htmlspecialchars($coach['hourly_rate'] ?? '2500.00'); ?>" placeholder="e.g. 5000.00" required>
                     </div>
                 </div>
 
@@ -226,14 +242,14 @@ require __DIR__ . '/partials/coach_navbar.php';
                     </div>
                     <div class="form-group">
                         <label>LinkedIn Profile / Portfolio Link</label>
-                        <input type="url" name="linkedin_url" value="<?php echo htmlspecialchars($coach['linkedin_url'] ?? ''); ?>" placeholder="https://linkedin.com/in/username">
+                        <input type="url" name="linkedin_url" value="<?php echo htmlspecialchars($coach['linkedin_url'] ?? ''); ?>" placeholder="https://linkedin.com/in/username" maxlength="255" pattern="https?://.+" title="Must start with http:// or https://">
                     </div>
                 </div>
 
                 <!-- Professional Bio -->
                 <div class="form-group">
                     <label>Professional Bio</label>
-                    <textarea name="bio" rows="4" placeholder="Introduce yourself, your coaching philosophy, and how you assist clients..." required><?php echo htmlspecialchars($coach['bio'] ?? ''); ?></textarea>
+                    <textarea name="bio" rows="4" minlength="20" maxlength="2000" placeholder="Introduce yourself, your coaching philosophy, and how you assist clients (20–2000 characters)..." required><?php echo htmlspecialchars($coach['bio'] ?? ''); ?></textarea>
                 </div>
 
                 <!-- Academic Qualifications -->
@@ -406,6 +422,45 @@ require __DIR__ . '/partials/coach_navbar.php';
                 }
             }
         }
+
+        // Skill experience cannot exceed overall experience
+        function syncSkillExperienceLimit() {
+            const overall = document.getElementById('overallExperience');
+            if (!overall) return;
+            const limit = Math.max(1, Math.min(50, parseInt(overall.value || '0', 10) || 0));
+            document.querySelectorAll('input[name="skills_exp[]"]').forEach(input => {
+                input.max = limit;
+            });
+        }
+        document.addEventListener('DOMContentLoaded', function () {
+            const overall = document.getElementById('overallExperience');
+            if (overall) overall.addEventListener('input', syncSkillExperienceLimit);
+            syncSkillExperienceLimit();
+
+            const form = document.getElementById('coachProfileForm');
+            if (form) {
+                form.addEventListener('submit', function (e) {
+                    // Readonly fields are skipped by native validation, so check every row
+                    syncSkillExperienceLimit();
+                    const fields = form.querySelectorAll('input, textarea, select');
+                    for (const field of fields) {
+                        const wasReadonly = field.hasAttribute('readonly');
+                        if (wasReadonly) field.removeAttribute('readonly');
+                        const valid = field.checkValidity();
+                        if (wasReadonly) field.setAttribute('readonly', true);
+                        if (!valid) {
+                            e.preventDefault();
+                            if (wasReadonly) {
+                                const btn = field.closest('.dynamic-item')?.querySelector('.btn-edit-item');
+                                if (btn && btn.innerText === 'Edit') toggleEditRow(btn);
+                            }
+                            field.reportValidity();
+                            return;
+                        }
+                    }
+                });
+            }
+        });
 
         // Generic Remove Row Handler
         function removeRow(containerId, button) {

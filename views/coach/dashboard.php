@@ -2,74 +2,23 @@
 // Retrieve the current action to determine active page state
 $currentAction = $_GET['action'] ?? 'coach_dashboard';
 
-// --- DUMMY DATA FALLBACKS ---
-if (empty($coach)) {
-    $coach = [
-        'coach_name' => 'Lalindi Mihirika',
-        'specialization' => 'General Guidance & Career Strategy',
-        'hourly_rate' => '1000.00',
-        'email' => 'lalindi.mihirika@careerconnect.com'
-    ];
-}
-
-// Fallback to dummy stats if metrics are uninitialized, empty, or all zeroes
-if (empty($metrics) || empty($metrics['total_sessions'])) {
-    $metrics = [
-        'total_sessions' => 12,
-        'pending_sessions' => 3,
-        'completed_sessions' => 8,
-        'avg_rating' => 4.8,
-        'rated_sessions_count' => 6
-    ];
-}
-
-if (empty($sessions)) {
-    $sessions = [
-        [
-            'interaction_id' => 101,
-            'first_name' => 'Kavindu',
-            'last_name' => 'Perera',
-            'session_date' => '2026-10-05 10:00 AM',
-            'duration_minutes' => 60,
-            'status' => 'scheduled',
-            'notes' => 'Discussing resume review and software engineering interview prep.'
-        ],
-        [
-            'interaction_id' => 102,
-            'first_name' => 'Dilini',
-            'last_name' => 'Fernando',
-            'session_date' => '2026-10-02 02:30 PM',
-            'duration_minutes' => 45,
-            'status' => 'scheduled',
-            'notes' => 'Career transition guidance towards product management.'
-        ],
-        [
-            'interaction_id' => 103,
-            'first_name' => 'Nipuna',
-            'last_name' => 'Silva',
-            'session_date' => '2026-09-24 11:00 AM',
-            'duration_minutes' => 60,
-            'status' => 'completed',
-            'notes' => 'Mock behavioral interview completed. Sent action items.'
-        ],
-        [
-            'interaction_id' => 104,
-            'first_name' => 'Amaya',
-            'last_name' => 'Jayawardena',
-            'session_date' => '2026-09-20 04:00 PM',
-            'duration_minutes' => 30,
-            'status' => 'cancelled',
-            'notes' => 'Rescheduled due to client personal emergency.'
-        ]
-    ];
-}
+// Real data only - never show placeholder sessions/reviews that a coach could act on
+$coach    = $coach ?? [];
+$sessions = $sessions ?? [];
+$metrics  = array_merge([
+    'total_sessions'       => 0,
+    'pending_sessions'     => 0,
+    'completed_sessions'   => 0,
+    'avg_rating'           => 0,
+    'rated_sessions_count' => 0
+], array_filter((array)($metrics ?? []), function ($v) { return $v !== null; }));
 
 // Pagination setup view-side if controller passes full list
 $limit = 3; // Sessions per page
-$page = isset($_GET['page']) ? (int)$_GET['page'] : 1;
-if ($page < 1) $page = 1;
 $totalSessionsCount = count($sessions);
-$totalPages = max(1, ceil($totalSessionsCount / $limit));
+$totalPages = max(1, (int)ceil($totalSessionsCount / $limit));
+$page = isset($_GET['page']) ? (int)$_GET['page'] : 1;
+$page = min(max(1, $page), $totalPages);
 $offset = ($page - 1) * $limit;
 $paginatedSessions = array_slice($sessions, $offset, $limit);
 
@@ -77,32 +26,9 @@ $paginatedSessions = array_slice($sessions, $offset, $limit);
 if (empty($feedback) && !empty($feedbacks)) {
     $feedback = $feedbacks;
 }
-
-if (empty($feedback)) {
-    $feedback = [
-        [
-            'first_name' => 'Nipuna',
-            'last_name' => 'Silva',
-            'rating' => 5,
-            'notes' => 'Lalindi provided invaluable feedback on my interview technique. Highly recommend her coaching session!',
-            'session_date' => '2026-09-24'
-        ],
-        [
-            'first_name' => 'Sahan',
-            'last_name' => 'Gunawardena',
-            'rating' => 4,
-            'notes' => 'Great structured advice on career mapping and resume improvements.',
-            'session_date' => '2026-09-18'
-        ],
-        [
-            'first_name' => 'Tharushi',
-            'last_name' => 'De Silva',
-            'rating' => 5,
-            'notes' => 'Extremely helpful session. Helped me narrow down my career goals efficiently.',
-            'session_date' => '2026-09-10'
-        ]
-    ];
-}
+$feedback = $feedback ?? [];
+$flashSuccess = $flashSuccess ?? '';
+$flashError   = $flashError ?? '';
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -324,10 +250,21 @@ if (empty($feedback)) {
     ?>
    
     <div class="container">
+        <?php if ($flashSuccess !== ''): ?>
+            <div style="background: rgba(52, 211, 153, 0.15); border: 1px solid #34d399; color: #065f46; padding: 0.8rem; border-radius: 8px; margin-bottom: 1rem; font-weight: 600;">
+                <?php echo htmlspecialchars($flashSuccess); ?>
+            </div>
+        <?php endif; ?>
+        <?php if ($flashError !== ''): ?>
+            <div style="background: rgba(239, 68, 68, 0.15); border: 1px solid #ef4444; color: #991b1b; padding: 0.8rem; border-radius: 8px; margin-bottom: 1rem; font-weight: 600;">
+                <?php echo htmlspecialchars($flashError); ?>
+            </div>
+        <?php endif; ?>
+
         <!-- Overview & Summary Metrics Header -->
         <div class="welcome-card">
             <div>
-                <h1>Welcome, <?php echo htmlspecialchars($coach['coach_name'] ?? 'Coach'); ?></h1>
+                <h1>Welcome, <?php echo htmlspecialchars($coach['full_name'] ?? $coach['coach_name'] ?? 'Coach'); ?></h1>
                 <p>
                     <strong>Specialization:</strong> <?php echo htmlspecialchars($coach['specialization'] ?? 'N/A'); ?> 
                     <span style="margin: 0 0.5rem; opacity: 0.5;">|</span> 
@@ -353,7 +290,7 @@ if (empty($feedback)) {
             <div class="stat-card">
                 <h3>Average Rating</h3>
                 <div class="number">
-                    <?php echo number_format($metrics['avg_rating'], 1) . ' / 5.0'; ?>
+                    <?php echo number_format((float)$metrics['avg_rating'], 1) . ' / 5.0'; ?>
                 </div>
                 <small style="font-size: 0.8rem; color: var(--text-muted); display: block; margin-top: 0.25rem;">
                     (<?php echo $metrics['rated_sessions_count']; ?> reviews)
@@ -402,10 +339,20 @@ if (empty($feedback)) {
                                         $clientName = $session['client_email'] ?? $session['email'] ?? 'Job Seeker';
                                     }
                                 ?>
+                                <?php
+                                    $st = strtolower($session['status'] ?? 'scheduled');
+                                    $sessionTs = strtotime($session['session_date']);
+                                    $hasStarted = $sessionTs <= time();
+                                ?>
                                 <tr>
-                                    <td><strong><?php echo htmlspecialchars($clientName); ?></strong></td>
-                                    <td style="color: var(--text-muted);"><?php echo htmlspecialchars($session['session_date']); ?></td>
-                                    <td><?php echo htmlspecialchars($session['duration_minutes']); ?> mins</td>
+                                    <td>
+                                        <strong><?php echo htmlspecialchars($clientName); ?></strong>
+                                        <?php if (!empty($session['client_email'])): ?>
+                                            <div style="font-size: 0.78rem; color: var(--text-muted);"><?php echo htmlspecialchars($session['client_email']); ?></div>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td style="color: var(--text-muted);"><?php echo htmlspecialchars(date('M d, Y g:i A', $sessionTs)); ?></td>
+                                    <td><?php echo (int)$session['duration_minutes']; ?> mins</td>
                                     <td style="text-align: right;">
                                         <button type="button" class="btn btn-outline" onclick="toggleSessionDetails(<?php echo $index; ?>)" style="padding: 0.35rem 0.8rem; font-size: 0.8rem; font-weight: 600;">
                                             Manage ▼
@@ -421,8 +368,7 @@ if (empty($feedback)) {
                                             <!-- Current Status Badge Display -->
                                             <div>
                                                 <span style="font-size: 0.75rem; font-weight: 700; color: #64748b; text-transform: uppercase; display: block; margin-bottom: 0.3rem;">Current Status</span>
-                                                <?php 
-                                                    $st = strtolower($session['status']);
+                                                <?php
                                                     $badgeClass = 'status-pending';
                                                     if ($st === 'completed') $badgeClass = 'status-approved';
                                                     if ($st === 'cancelled') $badgeClass = 'status-rejected';
@@ -434,22 +380,27 @@ if (empty($feedback)) {
 
                                             <!-- Management Form -->
                                             <form action="index.php?action=conduct_session" method="POST" style="flex-grow: 1; display: flex; flex-direction: column; gap: 0.75rem;">
-                                                <input type="hidden" name="interaction_id" value="<?php echo $session['interaction_id']; ?>">
+                                                <input type="hidden" name="interaction_id" value="<?php echo (int)$session['interaction_id']; ?>">
                                                 <input type="hidden" name="filter_status" value="<?php echo htmlspecialchars($statusFilter ?? 'all'); ?>">
 
                                                 <div style="display: grid; grid-template-columns: 1fr 200px; gap: 1rem;">
                                                     <div>
                                                         <label style="font-size: 0.75rem; font-weight: 700; color: #64748b; display: block; margin-bottom: 0.2rem;">Session Notes</label>
-                                                        <textarea name="notes" rows="2" placeholder="Add session notes..." style="width: 100%; padding: 0.5rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; box-sizing: border-box; resize: vertical;"><?php echo htmlspecialchars($session['notes'] ?? ''); ?></textarea>
+                                                        <textarea name="notes" rows="2" maxlength="1000" placeholder="Add session notes (max 1000 characters)..." style="width: 100%; padding: 0.5rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; box-sizing: border-box; resize: vertical;"><?php echo htmlspecialchars($session['notes'] ?? ''); ?></textarea>
                                                     </div>
                                                     <div>
                                                         <label style="font-size: 0.75rem; font-weight: 700; color: #64748b; display: block; margin-bottom: 0.2rem;">Change Status</label>
                                                         <select name="status" style="width: 100%; padding: 0.5rem; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; font-size: 0.85rem; margin-bottom: 0.5rem;">
-                                                            <option value="scheduled" <?php if($session['status']=='scheduled') echo 'selected'; ?>>Scheduled</option>
-                                                            <option value="completed" <?php if($session['status']=='completed') echo 'selected'; ?>>Completed</option>
-                                                            <option value="cancelled" <?php if($session['status']=='cancelled') echo 'selected'; ?>>Cancelled</option>
+                                                            <?php if ($st === 'scheduled'): ?>
+                                                                <option value="scheduled" selected>Scheduled</option>
+                                                                <option value="completed" <?php echo $hasStarted ? '' : 'disabled'; ?>>Completed<?php echo $hasStarted ? '' : ' (after session starts)'; ?></option>
+                                                                <option value="cancelled">Cancelled</option>
+                                                            <?php else: ?>
+                                                                <option value="<?php echo htmlspecialchars($st); ?>" selected><?php echo htmlspecialchars(ucfirst($st)); ?> (final)</option>
+                                                            <?php endif; ?>
                                                         </select>
-                                                        <button type="submit" class="btn" style="width: 100%; padding: 0.45rem; font-size: 0.85rem; font-weight: 600;">Save Changes</button>
+                                                        <button type="submit" class="btn" style="width: 100%; padding: 0.45rem; font-size: 0.85rem; font-weight: 600;"
+                                                                onclick="return this.form.status.value !== 'cancelled' || '<?php echo $st; ?>' === 'cancelled' || confirm('Cancel this session? The job seeker will see it as cancelled and the slot will be released.');">Save Changes</button>
                                                     </div>
                                                 </div>
                                             </form>

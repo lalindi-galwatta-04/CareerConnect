@@ -70,16 +70,20 @@ class Coach {
             ':user_id'          => $user_id
         ]);
     }
+    // Approved coaches visible to job seekers, with their rating summary
     public function getAllCoaches() {
-    $query = "SELECT c.*, u.email, u.phone_number
-              FROM Career_coach c
-              JOIN User u ON c.user_id = u.user_id
-              WHERE u.user_type = 'career_coach'
-              ORDER BY c.full_name ASC";
+        $query = "SELECT c.*, u.email, u.phone_number,
+                         (SELECT ROUND(AVG(ci.rating), 1) FROM Coach_interaction ci WHERE ci.coach_id = c.user_id AND ci.rating IS NOT NULL) AS avg_rating,
+                         (SELECT COUNT(ci.rating) FROM Coach_interaction ci WHERE ci.coach_id = c.user_id AND ci.rating IS NOT NULL) AS review_count
+                  FROM Career_coach c
+                  JOIN User u ON c.user_id = u.user_id
+                  WHERE u.user_type = 'career_coach'
+                    AND u.approval_status = 'approved'
+                  ORDER BY COALESCE(NULLIF(c.full_name, ''), c.coach_name) ASC";
 
-    $stmt = $this->conn->prepare($query);
-    $stmt->execute();
+        $stmt = $this->conn->prepare($query);
+        $stmt->execute();
 
-    return $stmt->fetchAll(PDO::FETCH_ASSOC);
-}
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
 }
