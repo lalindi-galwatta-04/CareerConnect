@@ -38,7 +38,7 @@ class Provider {
                   LEFT JOIN Course_enrollment ce ON c.course_id = ce.course_id 
                   WHERE c.provider_id = :provider_id 
                   GROUP BY c.course_id 
-                  ORDER BY c.created_at DESC";
+                  ORDER BY c.created_at DESC, c.course_id DESC";
         $stmt = $this->conn->prepare($query);
         $stmt->execute([':provider_id' => $provider_id]);
         return $stmt->fetchAll();
@@ -55,6 +55,14 @@ class Provider {
         $query = "INSERT INTO Course (provider_id, title, category, duration, fee, description) 
                   VALUES (:provider_id, :title, :category, :duration, :fee, :description)";
         $stmt = $this->conn->prepare($query);
+        $res = $stmt->execute([
+            ':provider_id' => $provider_id,
+            ':title' => $title,
+            ':category' => $category,
+            ':duration' => $duration,
+            ':fee' => $fee,
+            ':description' => $description
+        ]);
         if ($res) {
             return (int)$this->conn->lastInsertId();
         }
