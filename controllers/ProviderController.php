@@ -211,8 +211,8 @@ class ProviderController {
             $course = $this->providerModel->getCourseById($course_id, $user_id);
         }
 
-        // If no course_id was passed, but provider has courses, default to first course
-        if (!$course && !empty($courses)) {
+        // Only default to first course on GET when viewing profile without an explicit id and not creating a new course
+        if ($reqMethod !== 'POST' && $mode !== 'new' && !$course && !empty($courses)) {
             $course = $courses[0];
             $course_id = (int)$course['course_id'];
         }
@@ -225,27 +225,39 @@ class ProviderController {
 
         // Handle POST Requests
         if ($reqMethod === 'POST') {
-            $actionType = $_POST['action_type'] ?? '';
+            if (empty($_POST) && empty($_FILES) && !empty($_SERVER['CONTENT_LENGTH']) && (int)$_SERVER['CONTENT_LENGTH'] > 0) {
+                header('Content-Type: application/json');
+                echo json_encode([
+                    'success' => false,
+                    'error' => 'Uploaded file exceeds the server maximum upload size limit.'
+                ]);
+                exit;
+            }
 
-            // Handle Course Creation / Updating from course_form.php or modal
-            if ($actionType === 'update_course_details' || isset($_POST['title'])) {
-                $targetId = (int)($_POST['course_id'] ?? $course_id ?? 0);
+            $actionType = $_POST['action_type'] ?? '';
+            $isAjax = !empty($_POST['is_ajax']);
+
+            // Handle Course Creation / Updating from course_form.php or settings modal
+            if ($actionType === 'create_course' || $actionType === 'update_course_details' || isset($_POST['title'])) {
+                $explicitId = !empty($_POST['course_id']) ? (int)$_POST['course_id'] : (!empty($_GET['id']) ? (int)$_GET['id'] : 0);
+                $isCreate = ($actionType === 'create_course' || $mode === 'new' || $explicitId <= 0);
+
                 $title = trim($_POST['title'] ?? '');
                 $category = trim($_POST['category'] ?? '');
                 $duration = trim($_POST['duration'] ?? '');
                 $fee = (float)($_POST['fee'] ?? 0);
                 $description = trim($_POST['description'] ?? '');
 
-                if ($targetId > 0) {
-                    $this->providerModel->updateCourse($targetId, $user_id, $title, $category, $duration, $fee, $description);
-                    if ($actionType === 'update_course_details') {
-                        header("Location: index.php?action=manage_course&id=" . $targetId);
+                if (!$isCreate && $explicitId > 0) {
+                    $this->providerModel->updateCourse($explicitId, $user_id, $title, $category, $duration, $fee, $description);
+                    header("Location: index.php?action=manage_course&id=" . $explicitId);
+                    exit;
+                } elseif (!empty($title)) {
+                    $newId = $this->providerModel->createCourse($user_id, $title, $category, $duration, $fee, $description);
+                    if ($newId) {
+                        header("Location: index.php?action=manage_course&id=" . $newId);
                         exit;
                     }
-                } else if (!empty($title)) {
-                    $newId = $this->providerModel->createCourse($user_id, $title, $category, $duration, $fee, $description);
-                    header("Location: index.php?action=manage_course&id=" . ($newId ?: ''));
-                    exit;
                 }
 
                 header("Location: index.php?action=provider_dashboard&view=courses");
@@ -258,34 +270,54 @@ class ProviderController {
                 $lectureId = trim($_POST['lecture_id'] ?? 'sec-general');
                 $itemTitle = trim($_POST['item_title'] ?? '');
                 $itemType = trim($_POST['item_type'] ?? 'document');
+                $fileItem = null;
+                $uploadError = 'No file received.';
 
-                if (isset($_FILES['lecture_file']) && $_FILES['lecture_file']['error'] === UPLOAD_ERR_OK) {
-                    $uploadDir = __DIR__ . '/../public/uploads/courses/';
-                    if (!is_dir($uploadDir)) {
-                        mkdir($uploadDir, 0777, true);
-                    }
-                    $origName = basename($_FILES['lecture_file']['name']);
-                    $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
-                    $fileName = 'course_' . $targetCourseId . '_' . uniqid() . '.' . $ext;
-                    $destPath = $uploadDir . $fileName;
-
-                    if (move_uploaded_file($_FILES['lecture_file']['tmp_name'], $destPath)) {
-                        $fileSize = round($_FILES['lecture_file']['size'] / 1024, 1) . ' KB';
-                        if ($_FILES['lecture_file']['size'] > 1048576) {
-                            $fileSize = round($_FILES['lecture_file']['size'] / 1048576, 1) . ' MB';
+                if (isset($_FILES['lecture_file'])) {
+                    if ($_FILES['lecture_file']['error'] === UPLOAD_ERR_OK) {
+                        $uploadDir = __DIR__ . '/../public/uploads/courses/';
+                        if (!is_dir($uploadDir)) {
+                            mkdir($uploadDir, 0777, true);
                         }
-                        $fileItem = [
-                            'id' => 'item-' . uniqid(),
-                            'title' => !empty($itemTitle) ? $itemTitle : $origName,
-                            'type' => $itemType,
-                            'file_name' => $origName,
-                            'file_path' => 'public/uploads/courses/' . $fileName,
-                            'file_size' => $fileSize,
-                            'uploaded_at' => date('Y-m-d H:i:s')
-                        ];
-                        $this->providerModel->addLectureFileToCourse($targetCourseId, $user_id, $lectureId, $fileItem);
+                        $origName = basename($_FILES['lecture_file']['name']);
+                        $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
+                        $fileName = 'course_' . $targetCourseId . '_' . uniqid() . ($ext ? '.' . $ext : '');
+                        $destPath = $uploadDir . $fileName;
+
+                        if (move_uploaded_file($_FILES['lecture_file']['tmp_name'], $destPath)) {
+                            $fileSize = round($_FILES['lecture_file']['size'] / 1024, 1) . ' KB';
+                            if ($_FILES['lecture_file']['size'] > 1048576) {
+                                $fileSize = round($_FILES['lecture_file']['size'] / 1048576, 1) . ' MB';
+                            }
+                            $fileItem = [
+                                'id' => 'item-' . uniqid(),
+                                'title' => !empty($itemTitle) ? $itemTitle : $origName,
+                                'type' => $itemType,
+                                'file_name' => $origName,
+                                'file_path' => 'public/uploads/courses/' . $fileName,
+                                'file_size' => $fileSize,
+                                'uploaded_at' => date('Y-m-d H:i:s')
+                            ];
+                            $this->providerModel->addLectureFileToCourse($targetCourseId, $user_id, $lectureId, $fileItem);
+                            $uploadError = '';
+                        } else {
+                            $uploadError = 'Failed to save uploaded file to server.';
+                        }
+                    } else {
+                        $uploadError = 'File upload failed with error code: ' . (int)$_FILES['lecture_file']['error'];
                     }
                 }
+
+                if ($isAjax) {
+                    header('Content-Type: application/json');
+                    if ($fileItem) {
+                        echo json_encode(['success' => true, 'item' => $fileItem]);
+                    } else {
+                        echo json_encode(['success' => false, 'error' => $uploadError]);
+                    }
+                    exit;
+                }
+
                 header("Location: index.php?action=manage_course&id=" . $targetCourseId);
                 exit;
             }
@@ -296,6 +328,7 @@ class ProviderController {
                 $annTitle = trim($_POST['announcement_title'] ?? '');
                 $annContent = trim($_POST['announcement_content'] ?? '');
                 $annTag = trim($_POST['announcement_tag'] ?? 'Update');
+                $annItem = null;
 
                 if (!empty($annTitle)) {
                     $annItem = [
@@ -307,6 +340,17 @@ class ProviderController {
                     ];
                     $this->providerModel->addAnnouncementToCourse($targetCourseId, $user_id, $annItem);
                 }
+
+                if ($isAjax) {
+                    header('Content-Type: application/json');
+                    if ($annItem) {
+                        echo json_encode(['success' => true, 'announcement' => $annItem]);
+                    } else {
+                        echo json_encode(['success' => false, 'error' => 'Announcement title is required.']);
+                    }
+                    exit;
+                }
+
                 header("Location: index.php?action=manage_course&id=" . $targetCourseId);
                 exit;
             }

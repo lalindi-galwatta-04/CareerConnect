@@ -210,8 +210,16 @@ class AdminController {
                     $_SESSION['approved_ids'][$user_id] = true;
                 } else {
                     unset($_SESSION['approved_ids'][$user_id]);
-                    if (!empty($_GET['email'])) {
-                        unset($_SESSION['approved_emails'][strtolower(trim($_GET['email']))]);
+                    $targetEmail = $_GET['email'] ?? $_POST['email'] ?? '';
+                    if (empty($targetEmail)) {
+                        try {
+                            $eStmt = $this->db->prepare("SELECT email FROM `user` WHERE user_id = :user_id LIMIT 1");
+                            $eStmt->execute([':user_id' => $user_id]);
+                            $targetEmail = $eStmt->fetchColumn() ?: '';
+                        } catch (Exception $e) {}
+                    }
+                    if (!empty($targetEmail)) {
+                        unset($_SESSION['approved_emails'][strtolower(trim($targetEmail))]);
                     }
                 }
 
