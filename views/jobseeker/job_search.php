@@ -249,7 +249,7 @@ try {
                             </div>
 
                             <div style="margin-top: 1rem;">
-                                <a href="index.php?action=job_details&id=<?= $jobId ?>" class="btn" style="width: 100%; text-align: center;">View Details</a>
+                                <a href="index.php?action=job_details&id=<?= $jobId ?>" class="btn" style="width: 100%; text-align: center;">Apply now</a>
                             </div>
                         </div>
                     <?php endforeach; ?>
