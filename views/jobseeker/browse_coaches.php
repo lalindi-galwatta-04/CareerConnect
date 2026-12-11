@@ -12,65 +12,154 @@ $bookingError   = $_SESSION['booking_error'] ?? '';
 $bookingSuccess = $_SESSION['booking_success'] ?? '';
 unset($_SESSION['booking_error'], $_SESSION['booking_success']);
 
-$selectedCoachId = isset($_GET['coach_id']) ? (int)$_GET['coach_id'] : 0;
-
 // Data is prepared by CoachController::listCoachesForSeeker().
-// Only real, approved coaches and real bookings are shown so every
-// "Book" and "Review" action maps to an existing record.
 $coaches      = $coaches ?? [];
 $slotsByCoach = $slotsByCoach ?? [];
 $myBookings   = $myBookings ?? [];
+
+// Fallback: load unbooked slots directly from coach_availability if not already passed
+if (empty($slotsByCoach)) {
+    try {
+        $dbPath = __DIR__ . '/../config/Database.php';
+        if (!file_exists($dbPath)) {
+            $dbPath = __DIR__ . '/../../config/Database.php';
+        }
+        if (file_exists($dbPath)) {
+            require_once $dbPath;
+            $database = new Database();
+            $db = $database->getConnection();
+
+            if ($db) {
+                $slotSql = "SELECT slot_id, user_id, slot_date, start_time, end_time, is_booked, created_at
+                            FROM coach_availability
+                            WHERE is_booked = 0
+                            ORDER BY slot_date ASC, start_time ASC, slot_id ASC";
+                $slotStmt = $db->query($slotSql);
+                if ($slotStmt) {
+                    foreach ($slotStmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                        $uid = (int)$row['user_id'];
+                        $slotsByCoach[$uid][] = $row;
+                    }
+                }
+            }
+        }
+    } catch (Exception $e) {
+        error_log("browse_coaches.php coach_availability fallback error: " . $e->getMessage());
+    }
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <title>Find a Career Coach - CareerConnect</title>
-    <link rel="stylesheet" href="public/css/style.css">
+    <link rel="stylesheet" href="public/css/style.css?v=2.0">
     <style>
         .coach-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
             gap: 1.5rem;
-            margin-bottom: 2rem;
+            margin-top: 1.25rem;
+            align-items: stretch;
         }
         .coach-card {
-            background: #fff;
-            padding: 1.5rem;
-            border-radius: 8px;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.08);
-            border-top: 4px solid #0d6efd;
-        }
-        .coach-card h4 { margin-bottom: 0.5rem; font-size: 1.2rem; }
-        .price-tag {
-            font-size: 1.1rem;
-            font-weight: bold;
-            color: #198754;
-            margin: 0.5rem 0;
-        }
-        .booking-panel {
-            margin-top: 0.85rem;
-            padding-top: 0.85rem;
-            border-top: 1px dashed #cbd5e1;
-            background: #f8fafc;
-            padding: 0.85rem;
-            border-radius: 8px;
-        }
-        .slot-radio-item {
-            display: flex;
-            align-items: center;
-            gap: 0.45rem;
-            padding: 0.4rem 0.6rem;
             background: #ffffff;
-            border: 1px solid #cbd5e1;
-            border-radius: 6px;
-            margin-bottom: 0.4rem;
-            font-size: 0.78rem;
-            cursor: pointer;
+            border: 1px solid #e2e8f0;
+            padding: 1.65rem;
+            border-radius: 12px;
+            display: grid;
+            grid-template-rows: auto auto auto auto 1fr auto;
+            row-gap: 0.75rem;
+            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
         }
-        .slot-radio-item:hover {
-            border-color: #0284c7;
-            background: #f0f9ff;
+        .coach-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08);
+        }
+        .coach-name {
+            margin: 0;
+            font-size: 1.18rem;
+            line-height: 1.35;
+            color: #0f172a;
+            font-weight: 700;
+        }
+        .coach-spec-row {
+            display: flex;
+            align-items: flex-start;
+            min-height: 34px;
+        }
+        .coach-spec-badge {
+            display: inline-block;
+            background-color: rgba(2, 86, 208, 0.09);
+            color: #0256d0;
+            border: 1px solid rgba(2, 86, 208, 0.2);
+            font-size: 0.78rem;
+            font-weight: 600;
+            padding: 0.28rem 0.65rem;
+            border-radius: 6px;
+            line-height: 1.35;
+        }
+        .coach-meta {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 0.75rem;
+            padding: 0.65rem 0;
+            border-top: 1px solid #f1f5f9;
+            border-bottom: 1px solid #f1f5f9;
+            font-size: 0.88rem;
+        }
+        .price-tag {
+            font-size: 0.92rem;
+            font-weight: 700;
+            color: #198754;
+            background-color: rgba(25, 135, 84, 0.1);
+            border: 1px solid rgba(25, 135, 84, 0.22);
+            padding: 0.22rem 0.6rem;
+            border-radius: 6px;
+        }
+        .coach-rating {
+            color: #475569;
+            font-size: 0.84rem;
+            font-weight: 600;
+        }
+        .coach-details-block {
+            display: flex;
+            flex-direction: column;
+            gap: 0.45rem;
+        }
+        .coach-mode {
+            color: #475569;
+            font-size: 0.85rem;
+            font-weight: 600;
+            margin: 0;
+        }
+        .slot-status-available {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            color: #0284c7;
+            font-size: 0.84rem;
+            font-weight: 600;
+            margin: 0;
+        }
+        .slot-status-empty {
+            color: #64748b;
+            font-size: 0.82rem;
+            font-style: italic;
+            margin: 0;
+        }
+        .coach-bio {
+            color: #334155;
+            font-size: 0.88rem;
+            line-height: 1.5;
+            margin: 0;
+            align-self: start;
+        }
+        .coach-card-footer {
+            margin-top: 0.35rem;
         }
         .alert-success {
             background: #f0fdf4;
@@ -110,124 +199,74 @@ $myBookings   = $myBookings ?? [];
 
     <!-- Section Card 1: Available Coaches -->
     <div class="section-card">
-        <h2>Available Coaches</h2>
+        <h2>Available Coaches (<?= count($coaches) ?>)</h2>
 
         <?php if (empty($coaches)): ?>
             <p style="color: #64748b; margin-top: 1rem;">No approved career coaches are available right now. Please check back later.</p>
-        <?php endif; ?>
+        <?php else: ?>
+            <div class="coach-grid">
+                <?php foreach ($coaches as $coach): ?>
+                    <?php
+                        $full_name        = !empty($coach['full_name']) ? $coach['full_name'] : (!empty($coach['coach_name']) ? $coach['coach_name'] : 'Career Coach');
+                        $avgCoachRating   = isset($coach['avg_rating']) && $coach['avg_rating'] !== null ? (float)$coach['avg_rating'] : 0;
+                        $coachReviewCount = (int)($coach['review_count'] ?? 0);
+                        $expertise        = isset($coach['specialization']) ? $coach['specialization'] : (isset($coach['expertise']) ? $coach['expertise'] : (isset($coach['title']) ? $coach['title'] : 'Career Guidance'));
+                        $rateValue        = isset($coach['hourly_rate']) ? $coach['hourly_rate'] : (isset($coach['rate']) ? $coach['rate'] : '1500');
+                        $cleanedRate      = trim(str_replace(array('Rs.', ' ', '/hr'), '', (string)$rateValue));
+                        $rate             = is_numeric($cleanedRate) ? 'Rs. ' . number_format((float)$cleanedRate, 2) . ' / hr' : $rateValue;
+                        $bio              = isset($coach['bio']) ? $coach['bio'] : (isset($coach['description']) ? $coach['description'] : 'Dedicated professional ready to help you navigate your career path.');
+                        $coaching_mode    = isset($coach['coaching_mode']) ? $coach['coaching_mode'] : (isset($coach['experience']) ? $coach['experience'] : 'Online & Offline Sessions');
+                        $coachId          = isset($coach['user_id']) ? (int)$coach['user_id'] : (isset($coach['coach_id']) ? (int)$coach['coach_id'] : 0);
 
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.5rem; margin-top: 1.25rem;">
-            <?php foreach ($coaches as $coach): ?>
-                <?php
-                    $full_name     = !empty($coach['full_name']) ? $coach['full_name'] : (!empty($coach['coach_name']) ? $coach['coach_name'] : 'Career Coach');
-                    $avgCoachRating = isset($coach['avg_rating']) && $coach['avg_rating'] !== null ? (float)$coach['avg_rating'] : 0;
-                    $coachReviewCount = (int)($coach['review_count'] ?? 0);
-                    $expertise     = isset($coach['specialization']) ? $coach['specialization'] : (isset($coach['expertise']) ? $coach['expertise'] : (isset($coach['title']) ? $coach['title'] : 'Career Guidance'));
-                    $rateValue     = isset($coach['hourly_rate']) ? $coach['hourly_rate'] : (isset($coach['rate']) ? $coach['rate'] : '1500');
-                    $rate          = is_numeric(str_replace(array('Rs.', ' ', '/hr'), '', $rateValue)) ? 'Rs. ' . trim(str_replace(array('Rs.', ' ', '/hr'), '', $rateValue)) . ' / hr' : $rateValue;
-                    $bio           = isset($coach['bio']) ? $coach['bio'] : (isset($coach['description']) ? $coach['description'] : 'Dedicated professional ready to help you navigate your career path.');
-                    $coaching_mode = isset($coach['coaching_mode']) ? $coach['coaching_mode'] : (isset($coach['experience']) ? $coach['experience'] : 'Online & Offline Sessions');
-                    $coachId       = isset($coach['user_id']) ? (int)$coach['user_id'] : (isset($coach['coach_id']) ? (int)$coach['coach_id'] : 0);
+                        $availableSlots   = $slotsByCoach[$coachId] ?? array();
+                        $openSlots        = array_filter($availableSlots, function ($slot) {
+                            return !isset($slot['is_booked']) || (int)$slot['is_booked'] === 0;
+                        });
+                        $openSlotCount    = count($openSlots);
+                    ?>
+                    <div id="coach-<?= $coachId ?>" class="coach-card">
+                        <h3 class="coach-name"><?= htmlspecialchars($full_name) ?></h3>
 
-                    // Only future, unbooked slots (prepared by the controller)
-                    $availableSlots = $slotsByCoach[$coachId] ?? array();
-
-                    $fallbackTime = 'No open slots published yet';
-                    $isOpenPanel  = ($selectedCoachId === $coachId);
-                ?>
-                <div id="coach-<?= $coachId ?>" style="background-color: #ffffff; border: 1px solid var(--card-border, #e2e8f0); padding: 1.5rem; border-radius: 12px; display: flex; flex-direction: column; justify-content: space-between; box-shadow: 0 2px 4px rgba(0,0,0,0.04);">
-                    <div>
-                        <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 0.5rem;">
-                            <h3 style="margin: 0; font-size: 1.15rem; color: #0f172a; font-weight: 700;"><?= htmlspecialchars($full_name) ?></h3>
-                            <span style="background-color: rgba(25, 135, 84, 0.1); color: #198754; border: 1px solid rgba(25, 135, 84, 0.2); font-size: 0.78rem; font-weight: bold; padding: 0.25rem 0.55rem; border-radius: 6px; white-space: nowrap;"><?= htmlspecialchars($rate) ?></span>
+                        <div class="coach-spec-row">
+                            <span class="coach-spec-badge"><?= htmlspecialchars($expertise) ?></span>
                         </div>
 
-                        <p style="color: #0256d0; font-weight: 600; font-size: 0.88rem; margin: 0.2rem 0;"><?= htmlspecialchars($expertise) ?></p>
-                        <p style="color: #64748b; font-size: 0.8rem; margin-bottom: 0.4rem;">💼 Mode: <?= htmlspecialchars($coaching_mode) ?></p>
-                        <p style="color: #64748b; font-size: 0.8rem; margin-bottom: 0.4rem;">
-                            <?php if ($coachReviewCount > 0): ?>
-                                <span style="color: #f59e0b;">★</span> <?= number_format($avgCoachRating, 1) ?> / 5 (<?= $coachReviewCount ?> review<?= $coachReviewCount === 1 ? '' : 's' ?>)
-                            <?php else: ?>
-                                No reviews yet
-                            <?php endif; ?>
-                        </p>
+                        <div class="coach-meta">
+                            <span class="price-tag"><?= htmlspecialchars($rate) ?></span>
+                            <span class="coach-rating">
+                                <?php if ($coachReviewCount > 0): ?>
+                                    <span style="color: #f59e0b;">★</span> <?= number_format($avgCoachRating, 1) ?> / 5 (<?= $coachReviewCount ?> review<?= $coachReviewCount === 1 ? '' : 's' ?>)
+                                <?php else: ?>
+                                    No reviews yet
+                                <?php endif; ?>
+                            </span>
+                        </div>
 
-                        <div style="margin-bottom: 0.75rem;">
-                            <p style="color: #0284c7; font-size: 0.82rem; font-weight: 600; margin-bottom: 0.25rem;">⏰ Available Slots:</p>
-                            <?php if (!empty($availableSlots)): ?>
-                                <div style="display: flex; flex-wrap: wrap; gap: 4px; max-height: 85px; overflow-y: auto;">
-                                    <?php foreach ($availableSlots as $slot): ?>
-                                        <?php if (!isset($slot['is_booked']) || (int)$slot['is_booked'] === 0): ?>
-                                            <?php
-                                                $formattedDate = !empty($slot['slot_date']) ? date('M d, Y', strtotime($slot['slot_date'])) : '';
-                                                $startTime     = !empty($slot['start_time']) ? date('g:i A', strtotime($slot['start_time'])) : '';
-                                                $endTime       = !empty($slot['end_time']) ? date('g:i A', strtotime($slot['end_time'])) : '';
-                                            ?>
-                                            <span style="background: rgba(2, 132, 199, 0.1); color: #0284c7; font-size: 0.72rem; padding: 3px 6px; border-radius: 4px; border: 1px solid rgba(2, 132, 199, 0.2);">
-                                                📅 <?= htmlspecialchars($formattedDate) ?> (<?= htmlspecialchars($startTime) ?> - <?= htmlspecialchars($endTime) ?>)
-                                            </span>
-                                        <?php endif; ?>
-                                    <?php endforeach; ?>
-                                </div>
-                            <?php else: ?>
-                                <p style="color: #64748b; font-size: 0.8rem; font-style: italic; margin: 0;">
-                                    <?= htmlspecialchars($fallbackTime) ?>
+                        <div class="coach-details-block">
+                            <p class="coach-mode">💼 Mode: <?= htmlspecialchars($coaching_mode) ?></p>
+
+                            <?php if ($openSlotCount > 0): ?>
+                                <p class="slot-status-available">
+                                    ⏰ <?= $openSlotCount ?> open slot<?= $openSlotCount === 1 ? '' : 's' ?> available
                                 </p>
-                            <?php endif; ?>
-                        </div>
-
-                        <p style="color: #334155; font-size: 0.85rem; line-height: 1.4; margin-bottom: 1rem;"><?= htmlspecialchars($bio) ?></p>
-                    </div>
-
-                    <div>
-                        <button type="button"
-                                class="btn"
-                                onclick="toggleBookingPanel(<?= $coachId ?>)"
-                                style="display: block; text-align: center; padding: 0.6rem 1rem; width: 100%; box-sizing: border-box;">
-                            📅 Book Session
-                        </button>
-
-                        <div id="booking-panel-<?= $coachId ?>" class="booking-panel" style="display: <?= $isOpenPanel ? 'block' : 'none' ?>;">
-                            <?php if (!empty($availableSlots) && !empty($availableSlots[0]['slot_id'])): ?>
-                                <form action="index.php?action=book_session" method="POST">
-                                    <input type="hidden" name="coach_id" value="<?= $coachId ?>">
-
-                                    <p style="font-size: 0.78rem; font-weight: 700; color: #0f172a; margin: 0 0 0.4rem 0;">Choose a Slot:</p>
-                                    <?php foreach ($availableSlots as $sIdx => $slot): ?>
-                                        <?php if (!isset($slot['is_booked']) || (int)$slot['is_booked'] === 0): ?>
-                                            <?php
-                                                $slotId        = (int)$slot['slot_id'];
-                                                $formattedDate = !empty($slot['slot_date']) ? date('M d, Y', strtotime($slot['slot_date'])) : '';
-                                                $startTime     = !empty($slot['start_time']) ? date('g:i A', strtotime($slot['start_time'])) : '';
-                                                $endTime       = !empty($slot['end_time']) ? date('g:i A', strtotime($slot['end_time'])) : '';
-                                            ?>
-                                            <label class="slot-radio-item">
-                                                <input type="radio" name="slot_id" value="<?= $slotId ?>" <?= $sIdx === 0 ? 'required' : '' ?>>
-                                                <span><strong><?= htmlspecialchars($formattedDate) ?></strong> • <?= htmlspecialchars($startTime) ?> - <?= htmlspecialchars($endTime) ?></span>
-                                            </label>
-                                        <?php endif; ?>
-                                    <?php endforeach; ?>
-
-                                    <div style="margin-top: 0.5rem; margin-bottom: 0.6rem;">
-                                        <input type="text"
-                                               name="notes"
-                                               maxlength="500"
-                                               placeholder="Optional topic or notes (max 500 characters)..."
-                                               style="width: 100%; padding: 0.45rem 0.6rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.8rem; box-sizing: border-box;">
-                                    </div>
-
-                                    <button type="submit" class="btn" style="width: 100%; padding: 0.5rem; font-size: 0.82rem; font-weight: 600;">
-                                        Confirm Booking
-                                    </button>
-                                </form>
                             <?php else: ?>
-                                <p style="font-size: 0.78rem; color: #64748b; margin: 0;">No bookable slots available for this coach right now.</p>
+                                <p class="slot-status-empty">⏰ No open slots published yet</p>
                             <?php endif; ?>
                         </div>
+
+                        <p class="coach-bio"><?= htmlspecialchars($bio) ?></p>
+
+                        <div class="coach-card-footer">
+                            <a href="index.php?action=book_coach&coach_id=<?= $coachId ?>"
+                               class="btn"
+                               style="display: block; text-align: center; text-decoration: none; padding: 0.65rem 1rem; width: 100%; box-sizing: border-box;">
+                                📅 Book Session
+                            </a>
+                        </div>
                     </div>
-                </div>
-            <?php endforeach; ?>
-        </div>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
     </div>
 
     <!-- Job Seeker's Booked Sessions & Rating / Review Form -->
@@ -298,13 +337,5 @@ $myBookings   = $myBookings ?? [];
         </table>
     </div>
 </div>
-
-<script>
-    function toggleBookingPanel(coachId) {
-        const panel = document.getElementById('booking-panel-' + coachId);
-        if (!panel) return;
-        panel.style.display = (panel.style.display === 'none' || panel.style.display === '') ? 'block' : 'none';
-    }
-</script>
 </body>
 </html>
