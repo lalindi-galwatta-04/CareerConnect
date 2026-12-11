@@ -17,34 +17,76 @@ $coaches      = $coaches ?? [];
 $slotsByCoach = $slotsByCoach ?? [];
 $myBookings   = $myBookings ?? [];
 
-// Fallback: load unbooked slots directly from coach_availability if not already passed
-if (empty($slotsByCoach)) {
-    try {
-        $dbPath = __DIR__ . '/../config/Database.php';
-        if (!file_exists($dbPath)) {
-            $dbPath = __DIR__ . '/../../config/Database.php';
-        }
-        if (file_exists($dbPath)) {
-            require_once $dbPath;
-            $database = new Database();
-            $db = $database->getConnection();
+// Resolve DB connection once for fallbacks if needed
+$db = null;
+try {
+    $dbPath = __DIR__ . '/../config/Database.php';
+    if (!file_exists($dbPath)) {
+        $dbPath = __DIR__ . '/../../config/Database.php';
+    }
+    if (file_exists($dbPath)) {
+        require_once $dbPath;
+        $database = new Database();
+        $db = $database->getConnection();
+    }
+} catch (Exception $e) {
+    error_log("browse_coaches.php database connection error: " . $e->getMessage());
+}
 
-            if ($db) {
-                $slotSql = "SELECT slot_id, user_id, slot_date, start_time, end_time, is_booked, created_at
-                            FROM coach_availability
-                            WHERE is_booked = 0
-                            ORDER BY slot_date ASC, start_time ASC, slot_id ASC";
-                $slotStmt = $db->query($slotSql);
-                if ($slotStmt) {
-                    foreach ($slotStmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-                        $uid = (int)$row['user_id'];
-                        $slotsByCoach[$uid][] = $row;
-                    }
-                }
+// Fallback: load unbooked slots directly from coach_availability if not already passed
+if (empty($slotsByCoach) && $db) {
+    try {
+        $slotSql = "SELECT slot_id, user_id, slot_date, start_time, end_time, is_booked, created_at
+                    FROM coach_availability
+                    WHERE is_booked = 0
+                    ORDER BY slot_date ASC, start_time ASC, slot_id ASC";
+        $slotStmt = $db->query($slotSql);
+        if ($slotStmt) {
+            foreach ($slotStmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $uid = (int)$row['user_id'];
+                $slotsByCoach[$uid][] = $row;
             }
         }
     } catch (Exception $e) {
         error_log("browse_coaches.php coach_availability fallback error: " . $e->getMessage());
+    }
+}
+
+// Fallback: load booked coaching sessions directly from coach_interaction if not already passed
+if (empty($myBookings) && $db && !empty($_SESSION['user_id'])) {
+    try {
+        $seekerId = (int)$_SESSION['user_id'];
+        $hasFeedbackCol = false;
+        $colStmt = $db->query("SHOW COLUMNS FROM coach_interaction LIKE 'feedback'");
+        if ($colStmt && $colStmt->fetch(PDO::FETCH_ASSOC)) {
+            $hasFeedbackCol = true;
+        }
+
+        $reviewExpr = $hasFeedbackCol
+            ? "COALESCE(NULLIF(ci.feedback, ''), CASE WHEN ci.rating IS NOT NULL THEN ci.notes END)"
+            : "CASE WHEN ci.rating IS NOT NULL THEN ci.notes END";
+
+        $bookingSql = "SELECT ci.interaction_id,
+                              ci.job_seeker_id,
+                              ci.coach_id,
+                              ci.session_date,
+                              ci.duration_minutes,
+                              ci.notes,
+                              ci.rating,
+                              {$reviewExpr} AS review_text,
+                              ci.status,
+                              COALESCE(NULLIF(cc.full_name, ''), cc.coach_name, u.email, 'Career Coach') AS coach_name,
+                              COALESCE(NULLIF(cc.specialization, ''), 'Career Guidance') AS specialization
+                       FROM coach_interaction ci
+                       LEFT JOIN career_coach cc ON cc.user_id = ci.coach_id
+                       LEFT JOIN user u ON u.user_id = ci.coach_id
+                       WHERE ci.job_seeker_id = :seeker_id
+                       ORDER BY ci.session_date DESC, ci.interaction_id DESC";
+        $bookingStmt = $db->prepare($bookingSql);
+        $bookingStmt->execute([':seeker_id' => $seekerId]);
+        $myBookings = $bookingStmt->fetchAll(PDO::FETCH_ASSOC);
+    } catch (Exception $e) {
+        error_log("browse_coaches.php coach_interaction fallback error: " . $e->getMessage());
     }
 }
 ?>
