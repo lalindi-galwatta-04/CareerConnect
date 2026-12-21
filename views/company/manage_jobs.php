@@ -53,10 +53,31 @@ if (!empty($jobs)) {
 		.jobs-table th:nth-child(6) { width:7%; }
 		.jobs-table th:nth-child(7) { width:9%; }
 		.jobs-table th:nth-child(8) { width:24%; }
-		.job-actions { display:flex; align-items:center; flex-wrap:wrap; gap:5px; min-width:0; }
-		.job-actions .btn, .job-actions .btn-reopen { display:inline-flex; align-items:center; justify-content:center; padding:6px 8px; min-height:30px; font-size:11px; line-height:1.2; border-radius:6px; white-space:normal; text-align:center; text-decoration:none; }
+		.job-actions {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
+}
+
+.job-actions .btn,
+.job-actions .btn-reopen {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: auto;
+    min-width: 55px;
+    min-height: 32px;
+    padding: 6px 12px;
+    font-size: 12px;
+    white-space: nowrap;
+    text-align: center;
+    box-sizing: border-box;
+}
 		.btn-reopen { border:1px solid #b7d5ff; background:#edf5ff; color:#084da8; font-weight:600; }
-		.btn-reopen:hover { background:#dceaff; }
+		.btn-reop.job-actionsen:hover { background:#dceaff; }
 		.btn-repost { display:inline-flex; align-items:center; justify-content:center; padding:7px 9px; border:1px solid #b9a4f5; border-radius:7px; background:#f3efff; color:#5632a8; font-size:12px; font-weight:700; cursor:pointer; }
 		.repost-modal { display:none; position:fixed; inset:0; z-index:9999; background:rgba(15,23,42,.58); padding:20px; align-items:center; justify-content:center; }
 		.repost-modal.open { display:flex; }
@@ -464,6 +485,14 @@ require __DIR__ . '/partials/company_navbar.php';
 									>
 										Edit
 									</a>
+									
+									<a
+										href="index.php?action=delete_job&id=<?php echo urlencode($job['job_id']); ?>"
+										class="btn btn-danger"
+										onclick="return confirm('Are you sure you want to delete this job vacancy?');"
+									>
+										Delete
+									</a>
 									<?php if ($displayStatus === 'Closed'): ?>
 										<button type="button" class="btn-reopen" title="Create a new posting using the same job details" data-title="<?php echo htmlspecialchars($job['title'] ?? 'Job vacancy', ENT_QUOTES); ?>" data-type="<?php echo htmlspecialchars($job['job_type'] ?? '', ENT_QUOTES); ?>" data-location="<?php echo htmlspecialchars($job['location'] ?? '', ENT_QUOTES); ?>" data-opening="<?php echo htmlspecialchars($openingDate, ENT_QUOTES); ?>" data-closing="<?php echo htmlspecialchars($closingDate, ENT_QUOTES); ?>" data-job="<?php echo htmlspecialchars(json_encode($job, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), ENT_QUOTES, 'UTF-8'); ?>" onclick="openRepostModal(this)">Reopen</button>
 										<?php endif; ?>
@@ -476,13 +505,6 @@ require __DIR__ . '/partials/company_navbar.php';
 											Post
 										</a>
 									<?php endif; ?>
-									<a
-										href="index.php?action=delete_job&id=<?php echo urlencode($job['job_id']); ?>"
-										class="btn btn-danger"
-										onclick="return confirm('Are you sure you want to delete this job vacancy?');"
-									>
-										Delete
-									</a>
 								</div>
 							</td>
 						</tr>
