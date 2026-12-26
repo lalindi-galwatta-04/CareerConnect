@@ -93,7 +93,9 @@ if (!in_array($action, $publicActions, true)) {
 			'browse_courses',
 			'browse_coaches',
 			'book_session',
-			'submit_feedback'
+			'submit_feedback',
+			'jobseeker_reports'
+
 		],
 		'career_coach' => [
 			'coach_dashboard',
@@ -270,6 +272,12 @@ switch ($action) {
 		$js = new JobSeekerController();
 		$js->browseCourses();
 		break;
+
+	case 'jobseeker_reports':
+        $js = new JobSeekerController();
+        $js->reports();
+        break;
+
 
 
 	// Training Provider Routes
