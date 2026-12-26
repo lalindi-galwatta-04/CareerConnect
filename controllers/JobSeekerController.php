@@ -301,16 +301,123 @@ class JobSeekerController {
         );
     }
 
-    public function reports() {
-    if (session_status() === PHP_SESSION_NONE) {
-        session_start();
-    }
-    if (!isset($_SESSION['user_id']) || ($_SESSION['user_type'] ?? '') !== 'job_seeker') {
-        header("Location: index.php?action=login");
-        exit;
+        public function reports() {
+        $profile = $this->getProfile();
+        $jobseekerId = $this->getJobseekerId($profile);
+        $userId = (int)($_SESSION['user_id'] ?? 0);
+
+        $seekerIds = array_values(array_unique(array_filter([
+            (int)($jobseekerId ?? 0),
+            (int)($profile['jobseeker_id'] ?? 0),
+            $userId,
+        ])));
+
+        $applications = array();
+        if ($jobseekerId) {
+            try {
+                $applications = $this->model->getApplications($jobseekerId) ?: array();
+            } catch (Exception $e) {
+                error_log("JobSeekerController::reports() applications error: " . $e->getMessage());
+            }
+        }
+
+        if (empty($applications) && $this->db && !empty($seekerIds)) {
+            try {
+                $placeholders = implode(',', array_fill(0, count($seekerIds), '?'));
+                $sql = "SELECT ja.application_id,
+                               ja.job_id,
+                               ja.job_seeker_id,
+                               ja.status,
+                               ja.applied_at,
+                               COALESCE(j.title, j.job_title, j.role, CONCAT('Job #', ja.job_id)) AS job_title,
+                               COALESCE(c.company_name, j.company_name, 'Company') AS company_name
+                        FROM job_application ja
+                        LEFT JOIN job j ON j.job_id = ja.job_id
+                        LEFT JOIN company c ON c.user_id = j.company_id
+                        WHERE ja.job_seeker_id IN ({$placeholders})
+                        ORDER BY ja.applied_at DESC, ja.application_id DESC";
+                $stmt = $this->db->prepare($sql);
+                $stmt->execute($seekerIds);
+                $applications = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            } catch (Exception $e) {
+                error_log("JobSeekerController::reports() job_application fallback error: " . $e->getMessage());
+            }
+        }
+
+        $enrollments = array();
+        if ($this->db && !empty($seekerIds)) {
+            try {
+                $placeholders = implode(',', array_fill(0, count($seekerIds), '?'));
+                $sql = "SELECT ce.enrollment_id,
+                               ce.course_id,
+                               ce.job_seeker_id,
+                               ce.enrolled_at,
+                               ce.status,
+                               c.title AS course_title,
+                               c.category,
+                               tp.provider_name
+                        FROM course_enrollment ce
+                        LEFT JOIN course c ON c.course_id = ce.course_id
+                        LEFT JOIN training_provider tp ON tp.user_id = c.provider_id
+                        WHERE ce.job_seeker_id IN ({$placeholders})
+                        ORDER BY ce.enrolled_at DESC, ce.enrollment_id DESC";
+                $stmt = $this->db->prepare($sql);
+                $stmt->execute($seekerIds);
+                $enrollments = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            } catch (Exception $e) {
+                error_log("JobSeekerController::reports() course_enrollment error: " . $e->getMessage());
+            }
+        }
+
+        $sessions = array();
+        if ($this->db && !empty($seekerIds)) {
+            try {
+                $hasFeedbackCol = false;
+                $colStmt = $this->db->query("SHOW COLUMNS FROM coach_interaction LIKE 'feedback'");
+                if ($colStmt && $colStmt->fetch(PDO::FETCH_ASSOC)) {
+                    $hasFeedbackCol = true;
+                }
+                $reviewExpr = $hasFeedbackCol
+                    ? "COALESCE(NULLIF(ci.feedback, ''), CASE WHEN ci.rating IS NOT NULL THEN ci.notes END)"
+                    : "CASE WHEN ci.rating IS NOT NULL THEN ci.notes END";
+
+                $placeholders = implode(',', array_fill(0, count($seekerIds), '?'));
+                $sql = "SELECT ci.interaction_id,
+                               ci.coach_id,
+                               ci.session_date,
+                               COALESCE(ci.duration_minutes, 60) AS duration_minutes,
+                               ci.notes,
+                               ci.rating,
+                               {$reviewExpr} AS review,
+                               ci.status,
+                               COALESCE(NULLIF(cc.full_name, ''), cc.coach_name, u.email, 'Career Coach') AS coach_name,
+                               COALESCE(NULLIF(cc.specialization, ''), 'Career Guidance') AS specialization
+                        FROM coach_interaction ci
+                        LEFT JOIN career_coach cc ON cc.user_id = ci.coach_id
+                        LEFT JOIN user u ON u.user_id = ci.coach_id
+                        WHERE ci.job_seeker_id IN ({$placeholders})
+                        ORDER BY ci.session_date DESC, ci.interaction_id DESC";
+                $stmt = $this->db->prepare($sql);
+                $stmt->execute($seekerIds);
+                $sessions = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            } catch (Exception $e) {
+                error_log("JobSeekerController::reports() coach_interaction error: " . $e->getMessage());
+            }
+        }
+
+        $displayName = trim(($profile['first_name'] ?? '') . ' ' . ($profile['last_name'] ?? ''));
+        if ($displayName === '') {
+            $displayName = $_SESSION['user_name'] ?? 'Job Seeker';
+        }
+
+        $this->renderView('reports.php', compact(
+            'profile',
+            'displayName',
+            'applications',
+            'enrollments',
+            'sessions'
+        ));
     }
 
-    //require __DIR__ . '/../views/jobseeker/reports.php';
-}
 
 }
