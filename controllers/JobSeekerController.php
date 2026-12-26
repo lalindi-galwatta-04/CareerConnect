@@ -300,4 +300,17 @@ class JobSeekerController {
             compact('courses', 'profile', 'search', 'category')
         );
     }
+
+    public function reports() {
+    if (session_status() === PHP_SESSION_NONE) {
+        session_start();
+    }
+    if (!isset($_SESSION['user_id']) || ($_SESSION['user_type'] ?? '') !== 'job_seeker') {
+        header("Location: index.php?action=login");
+        exit;
+    }
+
+    //require __DIR__ . '/../views/jobseeker/reports.php';
+}
+
 }
