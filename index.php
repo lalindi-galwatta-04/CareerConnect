@@ -92,6 +92,7 @@ if (!in_array($action, $publicActions, true)) {
 			'jobseeker_analytics',
 			'browse_courses',
 			'browse_coaches',
+			'book_coach',
 			'book_session',
 			'submit_feedback',
 			'jobseeker_reports'
@@ -208,6 +209,11 @@ switch ($action) {
 	case 'book_session':
 		$coach = new CoachController();
 		$coach->bookSession();
+		break;
+
+	case 'book_coach':
+		$coach = new CoachController();
+		$coach->bookCoach();
 		break;
 
 	case 'submit_feedback':
