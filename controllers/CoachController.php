@@ -920,6 +920,61 @@ class CoachController {
         require __DIR__ . '/../views/jobseeker/browse_coaches.php';
     }
 
+    public function bookCoach() {
+    if (session_status() === PHP_SESSION_NONE) {
+        session_start();
+    }
+
+    if (!isset($_SESSION['user_id'])) {
+        header('Location: index.php?action=login');
+        exit;
+    }
+
+    $coachId = isset($_GET['coach_id']) ? (int)$_GET['coach_id'] : 0;
+    $coach = null;
+    $availableSlots = [];
+    $bookingError = $_SESSION['booking_error'] ?? '';
+    $bookingSuccess = $_SESSION['booking_success'] ?? '';
+    unset($_SESSION['booking_error'], $_SESSION['booking_success']);
+
+    if ($coachId > 0 && isset($this->db) && $this->db) {
+        try {
+            $cStmt = $this->db->prepare(
+                "SELECT u.user_id,
+                        u.email,
+                        COALESCE(NULLIF(cc.full_name, ''), cc.coach_name, u.email, 'Career Coach') AS full_name,
+                        COALESCE(NULLIF(cc.specialization, ''), 'Career Guidance') AS specialization,
+                        cc.hourly_rate,
+                        COALESCE(NULLIF(cc.coaching_mode, ''), 'Online / Remote') AS coaching_mode,
+                        COALESCE(NULLIF(cc.bio, ''), 'Dedicated mentor ready to support your career goals.') AS bio
+                 FROM user u
+                 JOIN career_coach cc ON cc.user_id = u.user_id
+                 WHERE u.user_id = ?
+                   AND u.user_type = 'career_coach'
+                   AND u.approval_status = 'approved'
+                 LIMIT 1"
+            );
+            $cStmt->execute([$coachId]);
+            $coach = $cStmt->fetch(PDO::FETCH_ASSOC) ?: null;
+
+            $sStmt = $this->db->prepare(
+                "SELECT slot_id, user_id, slot_date, start_time, end_time, is_booked, created_at
+                 FROM coach_availability
+                 WHERE user_id = ?
+                   AND is_booked = 0
+                 ORDER BY slot_date ASC, start_time ASC, slot_id ASC"
+            );
+            $sStmt->execute([$coachId]);
+            $availableSlots = $sStmt->fetchAll(PDO::FETCH_ASSOC);
+        } catch (Exception $e) {
+            error_log("CoachController::bookCoach() error: " . $e->getMessage());
+            $bookingError = 'Unable to load coach booking details.';
+        }
+    }
+
+    require __DIR__ . '/../views/jobseeker/book_coach.php';
+    }
+
     // Book a published time slot with a coach (index.php?action=book_session)
     public function bookSession() {
         $this->checkJobSeekerAccess();
