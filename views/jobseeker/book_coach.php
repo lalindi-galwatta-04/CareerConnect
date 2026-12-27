@@ -15,7 +15,7 @@ $coachId        = isset($coach['user_id']) ? (int)$coach['user_id'] : (isset($_G
 $availableSlots = $availableSlots ?? [];
 $dbError        = '';
 
-// Fallback DB connection if opened without CoachController::bookCoachPage()
+// Fallback DB connection if opened without CoachController::bookCoach()
 if ((empty($coach) || empty($availableSlots)) && $coachId > 0) {
     try {
         $dbPath = __DIR__ . '/../../config/Database.php';
@@ -53,6 +53,7 @@ if ((empty($coach) || empty($availableSlots)) && $coachId > 0) {
                      FROM coach_availability
                      WHERE user_id = ?
                        AND is_booked = 0
+                       AND TIMESTAMP(slot_date, start_time) > NOW()
                      ORDER BY slot_date ASC, start_time ASC, slot_id ASC"
                 );
                 $sStmt->execute([$coachId]);
@@ -65,15 +66,30 @@ if ((empty($coach) || empty($availableSlots)) && $coachId > 0) {
     }
 }
 
-$fullName     = !empty($coach['full_name']) ? $coach['full_name'] : 'Career Coach';
-$expertise    = !empty($coach['specialization']) ? $coach['specialization'] : 'Career Guidance';
-$rateValue    = $coach['hourly_rate'] ?? '';
-$cleanedRate  = trim(str_replace(['Rs.', ' ', '/hr'], '', (string)$rateValue));
+// Filter both controller-provided and fallback-loaded slots to upcoming unbooked slots only
+$nowTs = time();
+$availableSlots = array_values(array_filter((array)$availableSlots, function ($slot) use ($nowTs) {
+    if (isset($slot['is_booked']) && (int)$slot['is_booked'] !== 0) {
+        return false;
+    }
+    $date  = trim((string)($slot['slot_date'] ?? ''));
+    $start = trim((string)($slot['start_time'] ?? '00:00:00'));
+    if ($date === '') {
+        return false;
+    }
+    $slotTs = strtotime($date . ' ' . $start);
+    return $slotTs !== false && $slotTs > $nowTs;
+}));
+
+$fullName      = !empty($coach['full_name']) ? $coach['full_name'] : 'Career Coach';
+$expertise     = !empty($coach['specialization']) ? $coach['specialization'] : 'Career Guidance';
+$rateValue     = $coach['hourly_rate'] ?? '';
+$cleanedRate   = trim(str_replace(['Rs.', ' ', '/hr'], '', (string)$rateValue));
 $formattedRate = ($rateValue !== '' && is_numeric($cleanedRate))
     ? 'Rs. ' . number_format((float)$cleanedRate, 2) . ' / hr'
     : ($rateValue !== '' ? (string)$rateValue : 'Rate on request');
-$coachingMode = !empty($coach['coaching_mode']) ? $coach['coaching_mode'] : 'Online / Remote';
-$bio          = !empty($coach['bio']) ? $coach['bio'] : 'Dedicated mentor ready to support your career goals.';
+$coachingMode  = !empty($coach['coaching_mode']) ? $coach['coaching_mode'] : 'Online / Remote';
+$bio           = !empty($coach['bio']) ? $coach['bio'] : 'Dedicated mentor ready to support your career goals.';
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -267,7 +283,7 @@ $bio          = !empty($coach['bio']) ? $coach['bio'] : 'Dedicated mentor ready 
             <!-- Right Column: Available Slots & Booking Form -->
             <div class="detail-card">
                 <h2 style="margin: 0 0 0.35rem 0; font-size: 1.2rem; color: #0f172a;">Available Time Slots</h2>
-                <p style="margin: 0; color: #64748b; font-size: 0.88rem;">Showing unbooked slots from <code>coach_availability</code>.</p>
+                <p style="margin: 0; color: #64748b; font-size: 0.88rem;">upcoming unbooked slots.</p>
 
                 <?php if (!empty($availableSlots)): ?>
                     <form action="index.php?action=book_session" method="POST">
@@ -312,7 +328,7 @@ $bio          = !empty($coach['bio']) ? $coach['bio'] : 'Dedicated mentor ready 
                     </form>
                 <?php else: ?>
                     <div style="margin-top: 1.25rem; padding: 1.25rem; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; color: #64748b;">
-                        <p style="margin: 0 0 0.75rem 0;">There are currently no unbooked slots available for this coach.</p>
+                        <p style="margin: 0 0 0.75rem 0;">There are currently no upcoming unbooked slots available for this coach.</p>
                         <a href="index.php?action=browse_coaches" class="btn btn-secondary" style="text-decoration: none;">Choose Another Coach</a>
                     </div>
                 <?php endif; ?>
@@ -323,3 +339,4 @@ $bio          = !empty($coach['bio']) ? $coach['bio'] : 'Dedicated mentor ready 
 
 </body>
 </html>
+```[cite: 10]
