@@ -424,7 +424,6 @@ class JobSeekerController {
         ));
     }
 
-
     public function reports() {
         $profile = $this->getProfile();
         $jobseekerId = $this->getJobseekerId($profile);
@@ -542,6 +541,5 @@ class JobSeekerController {
             'sessions'
         ));
     }
-
-
 }
+
