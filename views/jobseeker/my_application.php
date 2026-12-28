@@ -43,35 +43,6 @@ require __DIR__ . '/partials/jobseeker_header.php';
             <h1>My Job Applications</h1>
             <p style="color: #64748b; margin-bottom: 1.5rem;">Track and manage all the positions you have applied for.</p>
 
-            <?php
-            // Fallback Dummy Applications Data if $applications array is empty
-            if (empty($applications)) {
-                $applications = array(
-                    array(
-                        'application_id' => 201,
-                        'title' => 'Full Stack Software Engineer',
-                        'company_name' => 'TechCorp Solutions',
-                        'status' => 'Pending',
-                        'applied_at' => '2026-09-18'
-                    ),
-                    array(
-                        'application_id' => 202,
-                        'title' => 'Senior Frontend Developer',
-                        'company_name' => 'InnovateX Labs',
-                        'status' => 'Approved',
-                        'applied_at' => '2026-09-05'
-                    ),
-                    array(
-                        'application_id' => 203,
-                        'title' => 'Junior UI/UX Designer',
-                        'company_name' => 'Creative Pulse Agency',
-                        'status' => 'Rejected',
-                        'applied_at' => '2026-08-28'
-                    )
-                );
-            }
-            ?>
-
             <!-- Single Search Filter Bar -->
             <div class="filter-bar">
                 <input type="text" id="applicationSearchInput" class="filter-input" placeholder="Search by job title, status (e.g. Pending, Approved), or month (e.g. Sep)...">
@@ -109,7 +80,7 @@ require __DIR__ . '/partials/jobseeker_header.php';
                                 <td class="app-date"><?= htmlspecialchars($formattedDate) ?></td>
                                 <td>
                                     <form action="index.php?action=my_applications" method="POST" onsubmit="return confirm('Are you sure you want to withdraw this application?');" style="display:inline;">
-                                        <input type="hidden" name="delete_id" value="<?= isset($app['application_id']) ? $app['application_id'] : (isset($app['id']) ? $app['id'] : '') ?>">
+                                        <input type="hidden" name="delete_id" value="<?= htmlspecialchars((string)(isset($app['application_id']) ? $app['application_id'] : (isset($app['id']) ? $app['id'] : ''))) ?>">
                                         <button type="submit" class="btn btn-danger" style="padding: 0.35rem 0.75rem; font-size: 0.85rem;">Withdraw</button>
                                     </form>
                                 </td>
@@ -139,10 +110,11 @@ require __DIR__ . '/partials/jobseeker_header.php';
         document.addEventListener('DOMContentLoaded', function () {
             const searchInput = document.getElementById('applicationSearchInput');
             const tableBody = document.getElementById('applicationsTableBody');
-            const rows = Array.from(tableBody.querySelectorAll('.application-row'));
             const noResultsRow = document.getElementById('noResultsRow');
 
-            if (!searchInput) return;
+            if (!searchInput || !tableBody) return;
+
+            const rows = Array.from(tableBody.querySelectorAll('.application-row'));
 
             searchInput.addEventListener('input', function () {
                 const query = searchInput.value.toLowerCase().trim();
@@ -171,3 +143,4 @@ require __DIR__ . '/partials/jobseeker_header.php';
 
 </body>
 </html>
+```[cite: 7]
