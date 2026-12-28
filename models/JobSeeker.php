@@ -148,6 +148,7 @@ class JobSeeker {
                 }
             }
 
+            $this->recalculateYearsOfExperience($userId);
             $this->db->commit();
             return true;
         } catch (Exception $e) {
@@ -177,6 +178,58 @@ class JobSeeker {
         } catch (Exception $e) {
             error_log("Work Experience Fetch Error: " . $e->getMessage());
             return array();
+        }
+    }
+
+    // Recalculate and persist job_seeker.years_of_experience from work_experience
+    private function recalculateYearsOfExperience($userId) {
+        $userId = (int)$userId;
+        if (!$this->db || $userId <= 0) {
+            return;
+        }
+
+        try {
+            $stmt = $this->db->prepare(
+                "SELECT start_date, end_date, is_current
+                 FROM work_experience
+                 WHERE job_seeker_id = ?
+                   AND start_date IS NOT NULL
+                   AND start_date <> ''"
+            );
+            $stmt->execute(array($userId));
+            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+            $totalDays = 0;
+            $todayTs = strtotime(date('Y-m-d'));
+
+            foreach ($rows as $row) {
+                $startTs = strtotime((string)$row['start_date']);
+                if ($startTs === false) {
+                    continue;
+                }
+
+                $isCurrent = !empty($row['is_current']);
+                $endRaw = trim((string)($row['end_date'] ?? ''));
+                $endTs = ($isCurrent || $endRaw === '') ? $todayTs : strtotime($endRaw);
+
+                if ($endTs === false || $endTs < $startTs) {
+                    continue;
+                }
+
+                $totalDays += (int)floor(($endTs - $startTs) / 86400);
+            }
+
+            // Matches INT column; change to round($totalDays / 365.25, 1) if using DECIMAL(4,1)
+            $years = (int)round($totalDays / 365.25);
+
+            $upd = $this->db->prepare(
+                "UPDATE job_seeker
+                 SET years_of_experience = ?
+                 WHERE user_id = ?"
+            );
+            $upd->execute(array($years, $userId));
+        } catch (Exception $e) {
+            error_log("Years of Experience Recalculation Error: " . $e->getMessage());
         }
     }
 
@@ -322,3 +375,4 @@ class JobSeeker {
         }
     }
 }
+
