@@ -301,7 +301,131 @@ class JobSeekerController {
         );
     }
 
-        public function reports() {
+    public function enrollCourse() {
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
+
+        if (!isset($_SESSION['user_id']) || ($_SESSION['user_type'] ?? '') !== 'job_seeker') {
+            header('Location: index.php?action=login');
+            exit;
+        }
+
+        $courseId = (int)($_GET['id'] ?? $_POST['course_id'] ?? $_GET['course_id'] ?? 0);
+        $userId   = (int)$_SESSION['user_id'];
+        $profile  = $this->getProfile();
+
+        // Resolve job_seeker_id consistently with course_enrollment rows
+        $jobSeekerId = (int)($profile['job_seeker_id'] ?? $profile['user_id'] ?? $userId);
+        if ($this->db) {
+            try {
+                $jsStmt = $this->db->prepare("SELECT user_id FROM job_seeker WHERE user_id = ? LIMIT 1");
+                $jsStmt->execute([$userId]);
+                $foundId = $jsStmt->fetchColumn();
+                if ($foundId !== false) {
+                    $jobSeekerId = (int)$foundId;
+                }
+            } catch (Exception $e) {
+                error_log("JobSeekerController::enrollCourse() job_seeker lookup: " . $e->getMessage());
+            }
+        }
+
+        $course = null;
+        $alreadyEnrolled = false;
+        $enrollmentStatus = '';
+        $enrollError = $_SESSION['enrollment_error'] ?? '';
+        $enrollSuccess = $_SESSION['enrollment_success'] ?? '';
+        unset($_SESSION['enrollment_error'], $_SESSION['enrollment_success']);
+
+        if ($this->db && $courseId > 0) {
+            try {
+                $sql = "SELECT c.course_id,
+                               c.provider_id,
+                               c.title,
+                               c.category,
+                               c.duration,
+                               c.fee,
+                               c.description,
+                               c.created_at,
+                               tp.provider_name
+                        FROM course c
+                        LEFT JOIN training_provider tp ON tp.user_id = c.provider_id
+                        WHERE c.course_id = :course_id
+                        LIMIT 1";
+                $stmt = $this->db->prepare($sql);
+                $stmt->execute([':course_id' => $courseId]);
+                $course = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+
+                if ($course) {
+                    $chk = $this->db->prepare(
+                        "SELECT enrollment_id, status
+                         FROM course_enrollment
+                         WHERE course_id = :course_id AND job_seeker_id = :seeker_id
+                         LIMIT 1"
+                    );
+                    $chk->execute([
+                        ':course_id' => $courseId,
+                        ':seeker_id' => $jobSeekerId,
+                    ]);
+                    $existing = $chk->fetch(PDO::FETCH_ASSOC);
+                    if ($existing) {
+                        $alreadyEnrolled = true;
+                        $enrollmentStatus = (string)($existing['status'] ?? 'enrolled');
+                    }
+                }
+            } catch (Exception $e) {
+                error_log("JobSeekerController::enrollCourse() load error: " . $e->getMessage());
+                $enrollError = 'Unable to load course details right now.';
+            }
+        }
+
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            if (!$course || $courseId <= 0) {
+                $_SESSION['enrollment_error'] = 'Invalid course selected.';
+                header('Location: index.php?action=browse_courses');
+                exit;
+            }
+
+            if ($alreadyEnrolled) {
+                $_SESSION['enrollment_error'] = 'You are already enrolled in this course.';
+                header('Location: index.php?action=enroll_course&id=' . $courseId);
+                exit;
+            }
+
+            try {
+                $ins = $this->db->prepare(
+                    "INSERT INTO course_enrollment (course_id, job_seeker_id, enrolled_at, status)
+                     VALUES (:course_id, :seeker_id, NOW(), 'enrolled')"
+                );
+                $ins->execute([
+                    ':course_id' => $courseId,
+                    ':seeker_id' => $jobSeekerId,
+                ]);
+
+                $_SESSION['enrollment_success'] = 'You have successfully enrolled in ' . ($course['title'] ?? 'this course') . '.';
+                header('Location: index.php?action=enroll_course&id=' . $courseId);
+                exit;
+            } catch (Exception $e) {
+                error_log("JobSeekerController::enrollCourse() insert error: " . $e->getMessage());
+                $_SESSION['enrollment_error'] = 'Could not complete your enrollment. Please try again.';
+                header('Location: index.php?action=enroll_course&id=' . $courseId);
+                exit;
+            }
+        }
+
+        $this->renderView('enroll_course.php', compact(
+            'course',
+            'courseId',
+            'alreadyEnrolled',
+            'enrollmentStatus',
+            'enrollError',
+            'enrollSuccess',
+            'profile'
+        ));
+    }
+
+
+    public function reports() {
         $profile = $this->getProfile();
         $jobseekerId = $this->getJobseekerId($profile);
         $userId = (int)($_SESSION['user_id'] ?? 0);
