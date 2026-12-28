@@ -91,6 +91,7 @@ if (!in_array($action, $publicActions, true)) {
 			'assessment_results',
 			'jobseeker_analytics',
 			'browse_courses',
+			'enroll_course',
 			'browse_coaches',
 			'book_coach',
 			'book_session',
@@ -278,6 +279,11 @@ switch ($action) {
 		$js = new JobSeekerController();
 		$js->browseCourses();
 		break;
+
+    case 'enroll_course':
+        (new JobSeekerController())->enrollCourse();
+        break;
+
 
 	case 'jobseeker_reports':
         $js = new JobSeekerController();
