@@ -52,7 +52,7 @@ require __DIR__ . '/partials/jobseeker_header.php';
     <!-- Welcome Header Card -->
     <div class="welcome-card" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
         <div>
-            <h1>Welcome, <?= htmlspecialchars(isset($profile['first_name']) ? $profile['first_name'] : 'Job Seeker', ENT_QUOTES, 'UTF-8') ?>!</h1>
+            <h1>Welcome, <?= htmlspecialchars(isset($profile['first_name']) && $profile['first_name'] !== '' ? $profile['first_name'] : 'Job Seeker', ENT_QUOTES, 'UTF-8') ?>!</h1>
             <p>Track your applications, coaching sessions, profile health, and career activities.</p>
         </div>
         <div>
@@ -69,82 +69,84 @@ require __DIR__ . '/partials/jobseeker_header.php';
     <?php endif; ?>
 
     <?php
-        // Fallback Dummy Applications Data matching my_application.php
-        if (empty($applications)) {
-            $applications = array(
-                array(
-                    'application_id' => 201,
-                    'title' => 'Full Stack Software Engineer',
-                    'company_name' => 'TechCorp Solutions',
-                    'status' => 'Pending',
-                    'applied_date' => '2026-09-18'
-                ),
-                array(
-                    'application_id' => 202,
-                    'title' => 'Senior Frontend Developer',
-                    'company_name' => 'InnovateX Labs',
-                    'status' => 'Approved',
-                    'applied_date' => '2026-09-05'
-                ),
-                array(
-                    'application_id' => 203,
-                    'title' => 'Junior UI/UX Designer',
-                    'company_name' => 'Creative Pulse Agency',
-                    'status' => 'Rejected',
-                    'applied_date' => '2026-08-28'
-                )
-            );
-        }
-
-        // Load real booked coaching sessions for the logged-in job seeker
+        $applications = isset($applications) && is_array($applications) ? $applications : array();
         $seekerSessions = array();
+        $conn = null;
+
         if (!empty($_SESSION['user_id'])) {
+            $userId = (int)$_SESSION['user_id'];
             try {
-                $dbInit = new Database();
-                $conn   = $dbInit->getConnection();
-
-                $colStmt = $conn->query("SHOW COLUMNS FROM coach_interaction");
-                $ciCols  = array_column($colStmt->fetchAll(PDO::FETCH_ASSOC), 'Field');
-
-                $selectParts = array(
-                    "ci.interaction_id",
-                    "ci.coach_id",
-                    "ci.session_date",
-                    "ci.duration_minutes",
-                    "ci.status",
-                    "COALESCE(NULLIF(cp.full_name, ''), cp.coach_name, u.email, 'Career Coach') AS coach_name",
-                    "COALESCE(cp.specialization, 'Career Guidance') AS specialization"
-                );
-                $selectParts[] = in_array('rating', $ciCols, true) ? "ci.rating" : "NULL AS rating";
-
-                if (in_array('feedback', $ciCols, true) && in_array('notes', $ciCols, true)) {
-                    $selectParts[] = "COALESCE(NULLIF(ci.feedback, ''), CASE WHEN ci.rating IS NOT NULL THEN ci.notes END) AS review_text";
-                } elseif (in_array('feedback', $ciCols, true)) {
-                    $selectParts[] = "ci.feedback AS review_text";
-                } elseif (in_array('review', $ciCols, true)) {
-                    $selectParts[] = "ci.review AS review_text";
-                } elseif (in_array('notes', $ciCols, true)) {
-                    $selectParts[] = "ci.notes AS review_text";
-                } else {
-                    $selectParts[] = "'' AS review_text";
+                if (class_exists('Database')) {
+                    $dbInit = new Database();
+                    $conn   = $dbInit->getConnection();
                 }
 
-                $sStmt = $conn->prepare("
-                    SELECT " . implode(", ", $selectParts) . "
-                    FROM coach_interaction ci
-                    LEFT JOIN career_coach cp ON ci.coach_id = cp.user_id
-                    LEFT JOIN user u ON ci.coach_id = u.user_id
-                    WHERE ci.job_seeker_id = ?
-                    ORDER BY ci.session_date DESC, ci.interaction_id DESC
-                ");
-                $sStmt->execute(array($_SESSION['user_id']));
-                $seekerSessions = $sStmt->fetchAll(PDO::FETCH_ASSOC);
+                // Fallback DB query for real applications scoped to the logged-in user only
+                if ($conn && empty($applications)) {
+                    $appStmt = $conn->prepare("
+                        SELECT ja.application_id,
+                               COALESCE(j.title, 'Job Position') AS title,
+                               COALESCE(e.company_name, 'Company') AS company_name,
+                               COALESCE(ja.status, 'Pending') AS status,
+                               ja.applied_date
+                        FROM job_application ja
+                        LEFT JOIN job j ON ja.job_id = j.job_id
+                        LEFT JOIN employer e ON j.employer_id = e.user_id
+                        WHERE ja.job_seeker_id = ?
+                        ORDER BY ja.applied_date DESC, ja.application_id DESC
+                    ");
+                    $appStmt->execute(array($userId));
+                    $applications = $appStmt->fetchAll(PDO::FETCH_ASSOC);
+                }
+
+                // Load real booked coaching sessions for the logged-in job seeker
+                if ($conn) {
+                    $colStmt = $conn->query("SHOW COLUMNS FROM coach_interaction");
+                    $ciCols  = array_column($colStmt->fetchAll(PDO::FETCH_ASSOC), 'Field');
+
+                    $selectParts = array(
+                        "ci.interaction_id",
+                        "ci.coach_id",
+                        "ci.session_date",
+                        "ci.duration_minutes",
+                        "ci.status",
+                        "COALESCE(NULLIF(cp.full_name, ''), cp.coach_name, u.email, 'Career Coach') AS coach_name",
+                        "COALESCE(cp.specialization, 'Career Guidance') AS specialization"
+                    );
+                    $selectParts[] = in_array('rating', $ciCols, true) ? "ci.rating" : "NULL AS rating";
+
+                    if (in_array('feedback', $ciCols, true) && in_array('notes', $ciCols, true)) {
+                        $selectParts[] = "COALESCE(NULLIF(ci.feedback, ''), CASE WHEN ci.rating IS NOT NULL THEN ci.notes END) AS review_text";
+                    } elseif (in_array('feedback', $ciCols, true)) {
+                        $selectParts[] = "ci.feedback AS review_text";
+                    } elseif (in_array('review', $ciCols, true)) {
+                        $selectParts[] = "ci.review AS review_text";
+                    } elseif (in_array('notes', $ciCols, true)) {
+                        $selectParts[] = "ci.notes AS review_text";
+                    } else {
+                        $selectParts[] = "'' AS review_text";
+                    }
+
+                    $sStmt = $conn->prepare("
+                        SELECT " . implode(", ", $selectParts) . "
+                        FROM coach_interaction ci
+                        LEFT JOIN career_coach cp ON ci.coach_id = cp.user_id
+                        LEFT JOIN user u ON ci.coach_id = u.user_id
+                        WHERE ci.job_seeker_id = ?
+                        ORDER BY ci.session_date DESC, ci.interaction_id DESC
+                    ");
+                    $sStmt->execute(array($userId));
+                    $seekerSessions = $sStmt->fetchAll(PDO::FETCH_ASSOC);
+                }
             } catch (Exception $e) {
+                error_log("dashboard.php DB error: " . $e->getMessage());
                 $seekerSessions = array();
             }
+        } else {
+            $applications = array();
         }
 
-        // Analytics & Stats Grid
+        // Analytics & Stats Grid (real user data only)
         $totalApps = count($applications);
         $pendingApps = 0;
         $acceptedApps = 0;
@@ -156,7 +158,7 @@ require __DIR__ . '/partials/jobseeker_header.php';
         }
 
         // Calculate profile completeness
-        $completeness = 20;
+        $completeness = 0;
         if (!empty($profile['first_name'])) $completeness += 20;
         if (!empty($profile['last_name'])) $completeness += 20;
         if (!empty($profile['phone_number'])) $completeness += 20;
@@ -275,13 +277,13 @@ require __DIR__ . '/partials/jobseeker_header.php';
     <div class="section-card">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; flex-wrap: wrap; gap: 1rem;">
             <h2>Recent Job Applications</h2>
-            
+
             <!-- Real-time Job Title Filter Input -->
             <div style="display: flex; align-items: center; gap: 0.75rem;">
-                <input 
-                    type="text" 
-                    id="appliedJobFilter" 
-                    placeholder="Filter applied jobs by title..." 
+                <input
+                    type="text"
+                    id="appliedJobFilter"
+                    placeholder="Filter applied jobs by title..."
                     onkeyup="filterAppliedJobs()"
                     style="
                         width: 300px;
@@ -297,8 +299,8 @@ require __DIR__ . '/partials/jobseeker_header.php';
                     "
                 >
 
-                <button 
-                    type="button" 
+                <button
+                    type="button"
                     class="btn"
                     onclick="filterAppliedJobs()"
                     style="
@@ -315,7 +317,7 @@ require __DIR__ . '/partials/jobseeker_header.php';
                 </button>
             </div>
         </div>
-        
+
         <?php if (empty($applications)): ?>
             <p style="color: var(--text-muted);">No applications submitted yet. <a href="index.php?action=job_search" style="color: #a855f7;">Browse open positions</a> to apply!</p>
         <?php else: ?>
@@ -330,7 +332,7 @@ require __DIR__ . '/partials/jobseeker_header.php';
                 </thead>
                 <tbody>
                     <?php foreach ($applications as $app): ?>
-                    <?php 
+                    <?php
                         $statusClass = 'status-pending';
                         $statusLower = strtolower(isset($app['status']) ? $app['status'] : '');
                         if ($statusLower === 'accepted' || $statusLower === 'approved') {
@@ -350,7 +352,7 @@ require __DIR__ . '/partials/jobseeker_header.php';
                     <?php endforeach; ?>
                 </tbody>
             </table>
-            
+
             <p id="noMatchesText" style="display: none; color: var(--text-muted); margin-top: 1rem;">
                 No applied jobs found matching that title.
             </p>
